@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#4F46E5" />
+  <title>UTYCC အဆောင်များ • UTYCC Hostels</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brandHome" role="button" tabindex="0">
+        <div class="brand-logo" aria-hidden="true">🏠</div>
+        <div class="brand-text">
+          <h1 id="brandTitle">UTYCC အဆောင်များ</h1>
+          <span id="brandSubtitle">ပြင်ဦးလွင် • ကျောင်းအနီး</span>
+        </div>
+      </div>
+
+      <nav class="top-actions" aria-label="Senior Actions">
+        <button id="btnSeniorOpen" class="nav-btn nav-btn-add" type="button">
+          <span class="icon">+</span>
+          <span data-i18n="btnAddEdit">ထည့်/ပြင်</span>
+        </button>
+
+        <button id="btnPublishOpen" class="nav-btn nav-btn-publish" type="button">
+          <span data-i18n="btnPublish">အများသုံးတင်မည်</span>
+          <span id="publishBadge" class="badge hidden">0</span>
+        </button>
+
+        <button id="btnLangToggle" class="nav-btn nav-btn-lang" type="button" title="Switch Language">
+          EN
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Unsaved Draft Banner -->
+  <div id="draftBanner" class="draft-banner hidden" role="status">
+    <span id="draftBannerText"></span>
+    <button id="btnBannerPublish" class="banner-action" type="button" data-i18n="btnPublish">အများသုံးတင်မည်</button>
+  </div>
+
+  <!-- Minimal Search & Filter Bar -->
+  <section class="controls-bar" aria-label="Search and Filters">
+    <div class="controls-row-top">
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input id="searchInput" type="search" autocomplete="off" placeholder="အဆောင်အမည်၊ ဖုန်း၊ နေရာ ရှာရန်..." />
+        <button id="btnClearSearch" class="clear-search hidden" type="button" aria-label="Clear">✕</button>
+      </div>
+
+      <div class="view-switcher" role="tablist">
+        <button id="btnViewList" class="view-tab active" type="button" role="tab" aria-selected="true">
+          <span>☰</span> <span data-i18n="btnList">စာရင်း</span>
+        </button>
+        <button id="btnViewMap" class="view-tab" type="button" role="tab" aria-selected="false">
+          <span>🗺️</span> <span data-i18n="btnMap">မြေပုံ</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="filter-strip" aria-label="Filters">
+      <button class="pill-btn active" data-gender="all" type="button" data-i18n="genderAll">အားလုံး</button>
+      <button class="pill-btn pill-girls" data-gender="Girls" type="button" data-i18n="genderGirls">မိန်းကလေး</button>
+      <button class="pill-btn pill-boys" data-gender="Boys" type="button" data-i18n="genderBoys">ယောက်ျားလေး</button>
+      <span class="filter-divider" aria-hidden="true"></span>
+      <button class="filter-chip" data-area="Thone Taung" type="button" data-i18n="areaThoneTaung">သုံးတောင်</button>
+      <button class="filter-chip" data-area="Pyin Sar" type="button" data-i18n="areaPyinSar">ပြင်စာ</button>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <!-- List View (2 cards per row on mobile) -->
+    <section id="listView" class="list-view">
+      <div class="results-meta">
+        <span id="resultsCount"></span>
+      </div>
+      <div id="hostelGrid" class="hostel-grid"></div>
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">🔎</div>
+        <h3 data-i18n="emptyTitle">အဆောင် မတွေ့ပါ</h3>
+        <p data-i18n="emptyDesc">ရှာဖွေမှု သို့မဟုတ် Filter များကို ပြောင်းလဲကြည့်ပါ။</p>
+        <button id="btnResetFilters" class="btn-primary" type="button" data-i18n="clearFilters">Filter ရှင်းမည်</button>
+      </div>
+    </section>
+
+    <!-- Map View -->
+    <section id="mapView" class="map-view hidden">
+      <div id="mainMap" class="main-map"></div>
+      <div class="map-floating-controls">
+        <button id="btnRecenterMap" class="map-float-btn" type="button">
+          🎓 <span data-i18n="mapRecenter">ကျောင်းသို့</span>
+        </button>
+        <button id="btnToggleMapLayer" class="map-float-btn" type="button">
+          🛰️ <span data-i18n="mapLayerToggle">မြေပုံပုံစံ</span>
+        </button>
+      </div>
+      <div id="mapPreviewCard" class="map-preview-card hidden"></div>
+    </section>
+  </main>
+
+  <!-- Student Detail Sheet (Phone -> Location -> Price, NO Edit button) -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-modal sheet-large">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div class="sheet-title-wrap">
+          <span id="detailGenderBadge" class="gender-tag"></span>
+          <h2 id="detailName"></h2>
+        </div>
+        <button class="close-btn" data-close="detailModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="detailBody" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- Step 1: Senior Community Rules Modal -->
+  <div id="rulesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-modal">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 data-i18n="rulesTitle">Senior များအတွက် စည်းကမ်းချက်</h2>
+        <button class="close-btn" data-close="rulesModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="rules-box">
+          <p class="rules-intro" data-i18n="rulesIntro"></p>
+          <ul class="rules-list">
+            <li>⚠️ <span data-i18n="rule1"></span></li>
+            <li>🛡️ <span data-i18n="rule2"></span></li>
+            <li>🤝 <span data-i18n="rule3"></span></li>
+          </ul>
+        </div>
+        <div class="form-footer" style="border-top:none; padding-top:12px;">
+          <button class="btn-secondary" data-close="rulesModal" type="button" data-i18n="btnCancel">မလုပ်တော့ပါ</button>
+          <button id="btnAgreeRules" class="btn-primary" type="button" data-i18n="btnProceed">သဘောတူပြီး ဆက်သွားမည်</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Senior Manage List Modal (Photo + Name + Edit) -->
+  <div id="manageModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-modal sheet-large">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 data-i18n="manageTitle">အဆောင်များ ထည့် / ပြင်ရန်</h2>
+        <button class="close-btn" data-close="manageModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body">
+        <button id="btnManageAddNew" class="btn-primary manage-add-btn" type="button" data-i18n="manageAddNew">
+          + အဆောင်အသစ်ထည့်မည်
+        </button>
+        <div class="search-wrap" style="margin: 10px 0;">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="manageSearchInput" type="search" data-i18n-placeholder="manageSearchPlaceholder" placeholder="ပြင်လိုသော အဆောင်အမည် ရှာရန်..." />
+        </div>
+        <div id="manageList" class="manage-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Add / Edit Hostel Sheet (Phone -> Name -> Location -> Price) -->
+  <div id="formModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-modal sheet-large">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 id="formModalTitle"></h2>
+        <button class="close-btn" data-close="formModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="hostelForm" class="sheet-body form-body">
+        <input type="hidden" id="formHostelId" />
+
+        <!-- 1. Phone Number FIRST -->
+        <div class="form-group priority-field">
+          <label for="fPhone" data-i18n="lblPhone">၁။ ဖုန်းနံပါတ် (အရေးကြီးဆုံး) *</label>
+          <input id="fPhone" type="tel" placeholder="09xxxxxxxxx" />
+        </div>
+
+        <!-- 2. Hostel Name & Gender -->
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="fName" data-i18n="lblName">၂။ အဆောင်အမည် *</label>
+            <input id="fName" type="text" required placeholder="ဥပမာ - မေထက်ဇော်" />
+          </div>
+
+          <div class="form-group">
+            <label for="fGender" data-i18n="lblGender">အမျိုးအစား *</label>
+            <select id="fGender" required>
+              <option value="Girls" data-i18n="genderGirls">မိန်းကလေး</option>
+              <option value="Boys" data-i18n="genderBoys">ယောက်ျားလေး</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 3. Location + Google Maps Copy/Paste + Map Picker -->
+        <div class="form-group">
+          <label for="fLocation" data-i18n="lblLocation">၃။ တည်နေရာ / ရပ်ကွက်</label>
+          <input id="fLocation" type="text" list="locationSuggestions" placeholder="Thone Taung, Pyin Oo Lwin" />
+          <datalist id="locationSuggestions">
+            <option value="Thone Taung, Pyin Oo Lwin"></option>
+            <option value="Pyin Sar, Pyin Oo Lwin"></option>
+          </datalist>
+        </div>
+
+        <div class="form-group">
+          <label data-i18n="lblMapPicker">မြေပုံပေါ်တွင် နှိပ်၍ Pin ချပါ</label>
+          <div class="map-link-row">
+            <input id="fMapLink" type="text" data-i18n-placeholder="lblMapLink" placeholder="Google Maps Link..." />
+            <button id="btnExtractCoords" class="btn-secondary" type="button" data-i18n="btnExtractCoords">Link မှယူမည်</button>
+            <button id="btnCopyFormCoords" class="btn-secondary" type="button" data-i18n="btnCopyCurrentCoords">Link ကူးမည်</button>
+          </div>
+          <div id="pickerMap" class="picker-map"></div>
+          <div class="coords-row">
+            <input id="fLat" type="number" step="any" placeholder="Lat" />
+            <input id="fLng" type="number" step="any" placeholder="Lng" />
+          </div>
+        </div>
+
+        <!-- 4. Price -->
+        <div class="form-group">
+          <label for="fPriceMin" data-i18n="lblPriceMin">၄။ အနည်းဆုံး ဈေးနှုန်း (ကျပ်/လ) *</label>
+          <input id="fPriceMin" type="number" min="0" step="1000" required placeholder="45000" />
+        </div>
+
+        <div class="form-group">
+          <label for="fRooms" data-i18n="lblRooms">အခန်းအမျိုးအစားနှင့် ဈေးနှုန်း (တစ်ကြောင်းလျှင် တစ်ခု)</label>
+          <textarea id="fRooms" rows="2" placeholder="Single Room -- 45000 kyats"></textarea>
+        </div>
+
+        <!-- Optional Details -->
+        <details class="optional-details">
+          <summary data-i18n="optionalDetails">အခြားအချက်အလက်များ (ဝန်ဆောင်မှု၊ စည်းကမ်း၊ ဓာတ်ပုံ)</summary>
+          <div class="optional-inner">
+            <div class="form-group">
+              <label data-i18n="lblServices">ဝန်ဆောင်မှုများ (နှိပ်၍ရွေးပါ)</label>
+              <div id="serviceToggleChips" class="service-toggle-chips"></div>
+              <input id="fCustomServices" type="text" data-i18n-placeholder="lblCustomService" placeholder="အခြားဝန်ဆောင်မှု (ကော်မာခြားရေးပါ)" />
+            </div>
+
+            <div class="form-group">
+              <label for="fRules" data-i18n="lblRules">စည်းကမ်းများ (တစ်ကြောင်းလျှင် တစ်ခု)</label>
+              <textarea id="fRules" rows="2"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="fNotes" data-i18n="lblNotes">မှတ်ချက်များ (တစ်ကြောင်းလျှင် တစ်ခု)</label>
+              <textarea id="fNotes" rows="2"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="fThumb" data-i18n="lblThumb">ပင်မပုံ URL</label>
+              <input id="fThumb" type="url" placeholder="https://..." />
+            </div>
+
+            <div class="form-group">
+              <label for="fGallery" data-i18n="lblGallery">ဓာတ်ပုံ URL များ (တစ်ကြောင်းလျှင် တစ်ခု)</label>
+              <textarea id="fGallery" rows="2" placeholder="https://..."></textarea>
+            </div>
+          </div>
+        </details>
+
+        <div class="form-footer">
+          <button id="btnDeleteInForm" class="btn-danger hidden" type="button" data-i18n="btnDeleteHostel">အဆောင်ဖျက်မည်</button>
+          <div class="form-footer-right">
+            <button class="btn-secondary" data-close="formModal" type="button" data-i18n="btnCancel">မလုပ်တော့ပါ</button>
+            <button class="btn-primary" type="submit" data-i18n="btnSaveDraft">သိမ်းမည်</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Single-View Publish Modal (No extra tabs) -->
+  <div id="publishModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-modal sheet-large">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 data-i18n="publishTitle">အများသုံးတင်မည်</h2>
+        <button class="close-btn" data-close="publishModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="publishBody" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- Lightbox for Gallery Photos -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+    <button id="btnCloseLightbox" class="lightbox-close" type="button">✕</button>
+    <img id="lightboxImg" src="" alt="Hostel Photo" />
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

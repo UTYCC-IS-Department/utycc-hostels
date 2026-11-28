@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+hostels.db
+hostels.db-wal
+hostels.db-shm
+.guide_shots/
+.DS_Store
