@@ -3,9 +3,9 @@
 ## Current Check Status (Observed)
 - **GitHub Public Repo:** https://github.com/UTYCC-IS-Department/utycc-hostels
 - **DNS (`utycc-hostel.run.place`):** Resolves to `168.110.45.33` (`dig +short utycc-hostel.run.place`).
-- **SSH (`myOracle2` -> `168.110.45.33:22`, user `opc`):**
-  - TCP handshake succeeded (`Connection established`), but **timed out during SSH banner exchange** (`Connection timed out during banner exchange`).
-  - **How to recover `myOracle2`:** Open **Oracle Cloud Console → Compute → Instances → `myOracle2`**, check CPU/Memory metrics or **Reboot** the instance (Oracle Free Tier `VM.Standard.E2.1.Micro` 1 GB RAM instances often freeze `sshd` if swap isn't enabled).
+- **OS Detected on `myOracle2` (`oracle-sec`, user `opc`):** **Oracle Linux Server 9.8** (neither `nginx` nor `httpd`/`apache2` installed yet).
+- **Why `dnf install` froze `myOracle2`:** During `sudo dnf install -y git nginx`, the connection closed (`Connection to 168.110.45.33 closed by remote host`) and subsequent SSH attempts timed out during banner exchange (`Connection timed out during banner exchange`). On Oracle Cloud Free Tier `1 GB RAM` VMs, `dnf` metadata caching can OOM-freeze the instance if swap is not enabled first.
+- **How to recover `myOracle2`:** Open **Oracle Cloud Console → Compute → Instances → `myOracle2` (`oracle-sec`) → Reboot**. Then create a 1 GB swap file first before installing packages!
 
 ---
 
@@ -23,9 +23,19 @@ Because our backend is a lightweight Python `ThreadingHTTPServer` (`server.py` o
 
 ## Step-by-Step Server Setup (Once `myOracle2` SSH Responds)
 
-### 1. Install Packages (Oracle Linux `opc`)
+### 0. Create 1 GB Swap First (Prevents `dnf` OOM Freeze on 1 GB RAM)
 ```bash
-sudo dnf install -y git nginx certbot python3-certbot-nginx
+sudo fallocate -l 1G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+### 1. Install Packages (Oracle Linux 9.8 `opc`)
+```bash
+sudo dnf install -y git nginx oracle-epel-release-el9
+sudo dnf install -y certbot python3-certbot-nginx
 ```
 
 ### 2. Clone the Public Repository
