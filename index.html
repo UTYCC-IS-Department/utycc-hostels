@@ -259,13 +259,24 @@
             </div>
 
             <div class="form-group">
-              <label for="fThumb" data-i18n="lblThumb">ပင်မပုံ URL</label>
-              <input id="fThumb" type="url" placeholder="https://..." />
+              <label for="fThumb" data-i18n="lblThumb">ပင်မပုံ (ဖုန်းမှတင်ရန် သို့ URL)</label>
+              <div class="upload-row">
+                <input id="fThumb" type="text" placeholder="https://... or /uploads/..." />
+                <label class="btn-secondary upload-btn">
+                  <span data-i18n="btnUploadPhoto">📷 ဖုန်းမှပုံတင်မည်</span>
+                  <input id="fThumbFile" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+              <img id="fThumbPreview" class="upload-preview hidden" alt="Cover preview" />
             </div>
 
             <div class="form-group">
-              <label for="fGallery" data-i18n="lblGallery">ဓာတ်ပုံ URL များ (တစ်ကြောင်းလျှင် တစ်ခု)</label>
-              <textarea id="fGallery" rows="2" placeholder="https://..."></textarea>
+              <label for="fGallery" data-i18n="lblGallery">ဓာတ်ပုံများ (ဖုန်းမှတင်ရန် သို့ URL)</label>
+              <label class="btn-secondary upload-btn" style="align-self:flex-start; margin-bottom:6px;">
+                <span data-i18n="btnUploadGallery">📷 ဓာတ်ပုံများထပ်တင်မည်</span>
+                <input id="fGalleryFiles" type="file" accept="image/*" multiple hidden />
+              </label>
+              <textarea id="fGallery" rows="2" placeholder="https://... or /uploads/..."></textarea>
             </div>
           </div>
         </details>

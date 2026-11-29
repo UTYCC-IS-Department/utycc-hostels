@@ -546,6 +546,14 @@
     document.getElementById("fRules").value = hostel ? (hostel.rules || []).join("\n") : "";
     document.getElementById("fNotes").value = hostel ? (hostel.notes || []).join("\n") : "";
     document.getElementById("fThumb").value = hostel ? hostel.thumbnail_url || "" : "";
+    const prev = document.getElementById("fThumbPreview");
+    if (hostel && hostel.thumbnail_url) {
+      prev.src = hostel.thumbnail_url;
+      prev.classList.remove("hidden");
+    } else {
+      prev.src = "";
+      prev.classList.add("hidden");
+    }
     document.getElementById("fGallery").value = hostel ? (hostel.gallery_images || []).join("\n") : "";
     document.getElementById("fMapLink").value = "";
 
@@ -1014,6 +1022,91 @@
       const name = document.getElementById("fName").value.trim();
       copyToClipboard(buildGoogleMapsUrl(lat, lng, name));
     });
+
+    document.getElementById("fThumbFile").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        showToast(t("uploadingPhoto"));
+        const url = await compressAndUploadImage(file);
+        document.getElementById("fThumb").value = url;
+        const prev = document.getElementById("fThumbPreview");
+        prev.src = url;
+        prev.classList.remove("hidden");
+        showToast(t("toastUploadSuccess"));
+      } catch (err) {
+        showToast(t("toastUploadError") + err.message, 4000);
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("fGalleryFiles").addEventListener("change", async (e) => {
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      try {
+        showToast(t("uploadingPhoto"));
+        const urls = [];
+        for (const f of files) {
+          urls.push(await compressAndUploadImage(f));
+        }
+        const ta = document.getElementById("fGallery");
+        const existing = ta.value.trim();
+        ta.value = existing ? `${existing}\n${urls.join("\n")}` : urls.join("\n");
+        showToast(t("toastUploadSuccess"));
+      } catch (err) {
+        showToast(t("toastUploadError") + err.message, 4000);
+      } finally {
+        e.target.value = "";
+      }
+    });
+  }
+
+  async function compressAndUploadImage(file, maxDim = 1080, quality = 0.82) {
+    const img = await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(image);
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Invalid image"));
+      };
+      image.src = url;
+    });
+
+    let { width, height } = img;
+    if (width > maxDim || height > maxDim) {
+      if (width > height) {
+        height = Math.round((height * maxDim) / width);
+        width = maxDim;
+      } else {
+        width = Math.round((width * maxDim) / height);
+        height = maxDim;
+      }
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let dataUrl = canvas.toDataURL("image/webp", quality);
+    if (!dataUrl.startsWith("data:image/webp")) {
+      dataUrl = canvas.toDataURL("image/jpeg", quality);
+    }
+
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data_url: dataUrl, filename: file.name })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data.url;
   }
 
   async function boot() {

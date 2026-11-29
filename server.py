@@ -4,6 +4,8 @@ Lightweight zero-dependency HTTP server + SQLite backend for UTYCC Hostels.
 Supports multi-senior concurrent delta publishing, change history, and JSON export.
 """
 
+import base64
+import hashlib
 import json
 import os
 import re
@@ -18,6 +20,7 @@ from urllib.parse import urlparse
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "hostels.db"
 SEED_PATH = BASE_DIR / "hostels.json"
+UPLOADS_DIR = BASE_DIR / "uploads"
 
 ALLOWED_STATIC_EXTS = {
     ".html", ".css", ".js", ".json", ".svg", ".png",
@@ -127,6 +130,7 @@ def make_unique_id(conn: sqlite3.Connection, name: str, gender: str, preferred_i
 
 
 def init_db() -> None:
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     conn = get_conn()
     try:
         conn.execute("""
@@ -342,9 +346,8 @@ class HostelHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def end_headers(self):
-        # Prevent stale caching during active senior updates
-        if self.path.startswith("/api/"):
-            pass
+        if self.path.startswith("/uploads/"):
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
         super().end_headers()
 
     def do_GET(self):
@@ -420,8 +423,56 @@ class HostelHandler(SimpleHTTPRequestHandler):
 
         return super().do_GET()
 
+    def handle_upload(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
+            return
+
+        if length <= 0 or length > 6 * 1024 * 1024:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Image too large (max 5MB)"})
+            return
+
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON"})
+            return
+
+        data_url = str(payload.get("data_url", ""))
+        m = re.match(r"^data:image/(webp|jpeg|jpg|png);base64,(.+)$", data_url, re.DOTALL)
+        if not m:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Unsupported image format"})
+            return
+
+        fmt = m.group(1)
+        ext = "jpg" if fmt in ("jpeg", "jpg") else fmt
+        try:
+            raw_bytes = base64.b64decode(m.group(2), validate=True)
+        except Exception:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid base64 image"})
+            return
+
+        if len(raw_bytes) > 5 * 1024 * 1024:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Image exceeds 5MB"})
+            return
+
+        UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
+        filename = f"{digest}.{ext}"
+        dest = UPLOADS_DIR / filename
+        if not dest.exists():
+            tmp = UPLOADS_DIR / f".tmp_{filename}"
+            tmp.write_bytes(raw_bytes)
+            os.replace(tmp, dest)
+
+        self.send_json(HTTPStatus.OK, {"ok": True, "url": f"/uploads/{filename}"})
+
     def do_POST(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/upload":
+            return self.handle_upload()
         if parsed.path != "/api/hostels/publish":
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint"})
             return

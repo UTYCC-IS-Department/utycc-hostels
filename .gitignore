@@ -3,5 +3,6 @@ __pycache__/
 hostels.db
 hostels.db-wal
 hostels.db-shm
+uploads/
 .guide_shots/
 .DS_Store
