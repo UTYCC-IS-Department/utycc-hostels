@@ -33,7 +33,7 @@
         </div>
 
         <div class="topbar-utility">
-          <button id="btnInstallApp" class="nav-btn nav-btn-install hidden" type="button">
+          <button id="btnInstallApp" class="nav-btn nav-btn-install" type="button">
             <span>📲</span>
             <span data-i18n="btnInstallApp">App ထည့်</span>
           </button>
@@ -317,6 +317,42 @@
         <button class="close-btn" data-close="publishModal" type="button" aria-label="Close">✕</button>
       </div>
       <div id="publishBody" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- Install Phone App Modal -->
+  <div id="installModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="sheet-modal">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <h2 data-i18n="installModalTitle">📲 ဖုန်းတွင် App အဖြစ်ထည့်သွင်းနည်း</h2>
+        <button class="close-btn" data-close="installModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="rules-box" style="margin-bottom:12px;">
+          <strong data-i18n="installAndroidTitle">🤖 Android (Chrome)</strong>
+          <ol class="detail-list" style="margin-top:6px;">
+            <li data-i18n="installAndroid1">Chrome ညာဘက်အပေါ်ထောင့်ရှိ <strong>⋮ (Menu)</strong> ကိုနှိပ်ပါ</li>
+            <li data-i18n="installAndroid2"><strong>"Add to Home screen"</strong> သို့မဟုတ် <strong>"Install app"</strong> ကိုရွေးပါ</li>
+            <li data-i18n="installAndroid3"><strong>"Install / Add"</strong> ကိုနှိပ်ပါ — ဖုန်း Screen ပေါ်တွင် App ပုံစံပေါ်လာပါမည်</li>
+          </ol>
+        </div>
+
+        <div class="rules-box" style="background:#f0fdf4; border-color:#bbf7d0; margin-bottom:12px;">
+          <strong data-i18n="installIosTitle">🍎 iPhone / iPad (Safari)</strong>
+          <ol class="detail-list" style="margin-top:6px;">
+            <li data-i18n="installIos1">Safari အောက်ခြေရှိ <strong>Share (⬆️)</strong> ခလုတ်ကိုနှိပ်ပါ</li>
+            <li data-i18n="installIos2">အောက်သို့ဆွဲပြီး <strong>"Add to Home Screen"</strong> ကိုနှိပ်ပါ</li>
+            <li data-i18n="installIos3">ညာဘက်အပေါ်ရှိ <strong>"Add"</strong> ကိုနှိပ်ပါ</li>
+          </ol>
+        </div>
+
+        <p class="history-meta" data-i18n="installInAppNote">💡 Messenger / Telegram မှ ဖွင့်ထားပါက ဦးစွာ Chrome သို့မဟုတ် Safari ဖြင့် ဖွင့်ပြီးမှ ထည့်သွင်းပါ။</p>
+
+        <div class="form-footer" style="border-top:none; padding-top:8px;">
+          <button class="btn-primary" style="width:100%;" data-close="installModal" type="button" data-i18n="btnGotIt">နားလည်ပါပြီ</button>
+        </div>
+      </div>
     </div>
   </div>
 

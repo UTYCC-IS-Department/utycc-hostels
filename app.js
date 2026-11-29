@@ -1131,10 +1131,9 @@
 
     const installBtn = document.getElementById("btnInstallApp");
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
-    if (!isStandalone && isIos) {
-      installBtn.classList.remove("hidden");
+    if (isStandalone) {
+      installBtn.classList.add("hidden");
     }
 
     window.addEventListener("beforeinstallprompt", (e) => {
@@ -1156,8 +1155,8 @@
           installBtn.classList.add("hidden");
         }
         deferredInstallPrompt = null;
-      } else if (isIos) {
-        showToast(t("iosInstallHint"), 6500);
+      } else {
+        openModal("installModal");
       }
     });
   }

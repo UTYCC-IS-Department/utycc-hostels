@@ -10,6 +10,12 @@ Mobile-first, zero-dependency web directory for student hostels near **UTYCC (Un
 - **Multi-Senior Safe Publishing**: SQLite (`hostels.db`) backend with per-hostel delta publishing and change history
 - **Senior Guide PDF**: [UTYCC_Hostels_Senior_Guide_MM.pdf](UTYCC_Hostels_Senior_Guide_MM.pdf)
 
+## Install as Phone App (PWA)
+Open **https://utycc-hostel.run.place** on your phone:
+- **Android (Chrome):** Tap **`📲 App ထည့်`** in the top bar (or Chrome **`⋮` → Add to Home screen / Install app**).
+- **iPhone (Safari):** Tap **Share (`⬆️`) → Add to Home Screen → Add**.
+- *(If opened inside Messenger/Telegram, tap **Open in Chrome / Safari** first.)*
+
 ## Quick Start
 
 ```bash
