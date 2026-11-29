@@ -531,10 +531,6 @@
       .join("");
   }
 
-  const MAX_GALLERY_PHOTOS = 7;
-  const R2_WORKER_BASE = "https://utycc-hostels-r2.aks251102.workers.dev";
-  const sessionUploads = new Map(); // url -> { key, delete_token }
-  let pendingUploads = []; // [{ id, blobUrl }]
   let deferredInstallPrompt = null;
 
   function renderThumbPreview(url) {
@@ -551,66 +547,6 @@
       wrap.classList.add("hidden");
       zone.classList.remove("hidden");
     }
-  }
-
-  function getGalleryUrls() {
-    return document
-      .getElementById("fGallery")
-      .value.split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-
-  function renderGalleryPreviews() {
-    const urls = getGalleryUrls().slice(0, MAX_GALLERY_PHOTOS);
-    const grid = document.getElementById("fGalleryPreview");
-    const badge = document.getElementById("fGalleryCount");
-    const fileInput = document.getElementById("fGalleryFiles");
-
-    const total = urls.length + pendingUploads.length;
-    badge.textContent = `${Math.min(total, MAX_GALLERY_PHOTOS)} / ${MAX_GALLERY_PHOTOS}`;
-    const atLimit = total >= MAX_GALLERY_PHOTOS;
-    fileInput.disabled = atLimit;
-
-    const savedHtml = urls
-      .map(
-        (url, idx) => `
-        <div class="gallery-preview-item">
-          <img src="${escapeHtml(url)}" alt="Gallery ${idx + 1}" loading="lazy" />
-          <button type="button" class="preview-cover-btn" data-set-cover="${idx}" title="Set as cover">${escapeHtml(t("setCoverLabel"))}</button>
-          <button type="button" class="preview-remove-btn" data-remove-gallery="${idx}" title="Remove photo">&times;</button>
-        </div>`
-      )
-      .join("");
-
-    const pendingHtml = pendingUploads
-      .map(
-        (p) => `
-        <div class="gallery-preview-item uploading">
-          <img src="${escapeHtml(p.blobUrl)}" alt="Uploading..." />
-        </div>`
-      )
-      .join("");
-
-    const addTileHtml = !atLimit
-      ? `<label for="fGalleryFiles" class="gallery-add-tile">
-           <span style="font-size:20px;line-height:1;">+</span>
-           <span>${escapeHtml(t("addMorePhotos"))}</span>
-         </label>`
-      : "";
-
-    grid.innerHTML = savedHtml + pendingHtml + addTileHtml;
-  }
-
-  function deleteSessionUploadIfOwned(url) {
-    const entry = sessionUploads.get(url);
-    if (!entry || !entry.delete_token) return;
-    sessionUploads.delete(url);
-    fetch(`${R2_WORKER_BASE}/delete`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: entry.key, delete_token: entry.delete_token })
-    }).catch(() => {});
   }
 
   function updateCoordsUI(lat, lng, moveMap = true) {
@@ -639,8 +575,6 @@
     document.getElementById("fNotes").value = hostel ? (hostel.notes || []).join("\n") : "";
     document.getElementById("fThumb").value = hostel ? hostel.thumbnail_url || "" : "";
     renderThumbPreview(hostel ? hostel.thumbnail_url || "" : "");
-    document.getElementById("fGallery").value = hostel ? (hostel.gallery_images || []).slice(0, 7).join("\n") : "";
-    renderGalleryPreviews();
     document.getElementById("fMapLink").value = "";
 
     const existingServices = hostel ? hostel.services || [] : [];
@@ -718,22 +652,16 @@
     }
 
     showToast(t("resolvingMap"), 3000);
-    const endpoints = [
-      `${R2_WORKER_BASE}/resolve-map?url=${encodeURIComponent(text)}`,
-      `/api/resolve-map?url=${encodeURIComponent(text)}`
-    ];
-    for (const ep of endpoints) {
-      try {
-        const res = await fetch(ep);
-        const data = await res.json();
-        if (res.ok && data.ok && typeof data.lat === "number" && typeof data.lng === "number") {
-          updateCoordsUI(data.lat, data.lng, true);
-          showToast(t("toastCoordsExtracted"));
-          return;
-        }
-      } catch {
-        // try fallback
+    try {
+      const res = await fetch(`/api/resolve-map?url=${encodeURIComponent(text)}`);
+      const data = await res.json();
+      if (res.ok && data.ok && typeof data.lat === "number" && typeof data.lng === "number") {
+        updateCoordsUI(data.lat, data.lng, true);
+        showToast(t("toastCoordsExtracted"));
+        return;
       }
+    } catch {
+      // fall through
     }
 
     if (local) {
@@ -784,7 +712,7 @@
       rules: lines(document.getElementById("fRules").value),
       notes: lines(document.getElementById("fNotes").value),
       thumbnail_url: document.getElementById("fThumb").value.trim(),
-      gallery_images: lines(document.getElementById("fGallery").value).slice(0, MAX_GALLERY_PHOTOS),
+      gallery_images: [],
       coordinates: { lat, lng }
     };
 
@@ -1161,10 +1089,6 @@
       document.getElementById("fThumb").classList.toggle("hidden");
     });
 
-    document.getElementById("btnToggleGalleryUrl").addEventListener("click", () => {
-      document.getElementById("fGallery").classList.toggle("hidden");
-    });
-
     document.getElementById("btnCopyFormCoords").addEventListener("click", () => {
       const lat = document.getElementById("fLat").value || CAMPUS_COORDS.lat;
       const lng = document.getElementById("fLng").value || CAMPUS_COORDS.lng;
@@ -1177,8 +1101,6 @@
     });
 
     document.getElementById("btnClearThumb").addEventListener("click", () => {
-      const oldUrl = document.getElementById("fThumb").value.trim();
-      deleteSessionUploadIfOwned(oldUrl);
       document.getElementById("fThumb").value = "";
       renderThumbPreview("");
     });
@@ -1186,98 +1108,19 @@
     document.getElementById("fThumbFile").addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      const oldUrl = document.getElementById("fThumb").value.trim();
+      const localPreview = URL.createObjectURL(file);
+      renderThumbPreview(localPreview);
       try {
         showToast(t("uploadingPhoto"));
         const url = await compressAndUploadImage(file);
-        if (oldUrl && oldUrl !== url) deleteSessionUploadIfOwned(oldUrl);
         document.getElementById("fThumb").value = url;
         renderThumbPreview(url);
         showToast(t("toastUploadSuccess"));
       } catch (err) {
+        renderThumbPreview(document.getElementById("fThumb").value);
         showToast(t("toastUploadError") + err.message, 4000);
       } finally {
-        e.target.value = "";
-      }
-    });
-
-    document.getElementById("fGallery").addEventListener("input", () => {
-      renderGalleryPreviews();
-    });
-
-    document.getElementById("fGalleryPreview").addEventListener("click", (e) => {
-      const coverBtn = e.target.closest("[data-set-cover]");
-      if (coverBtn) {
-        const idx = Number(coverBtn.dataset.setCover);
-        const urls = getGalleryUrls();
-        const chosen = urls[idx];
-        if (chosen) {
-          document.getElementById("fThumb").value = chosen;
-          renderThumbPreview(chosen);
-          showToast(t("toastSetCover"));
-        }
-        return;
-      }
-
-      const btn = e.target.closest("[data-remove-gallery]");
-      if (!btn) return;
-      const idx = Number(btn.dataset.removeGallery);
-      const urls = getGalleryUrls();
-      const removedUrl = urls[idx];
-      urls.splice(idx, 1);
-      document.getElementById("fGallery").value = urls.join("\n");
-      renderGalleryPreviews();
-      if (removedUrl && !urls.includes(removedUrl) && document.getElementById("fThumb").value.trim() !== removedUrl) {
-        deleteSessionUploadIfOwned(removedUrl);
-      }
-    });
-
-    document.getElementById("fGalleryFiles").addEventListener("change", async (e) => {
-      const selected = [...(e.target.files || [])];
-      if (!selected.length) return;
-      const existing = getGalleryUrls();
-      const remaining = MAX_GALLERY_PHOTOS - existing.length - pendingUploads.length;
-      if (remaining <= 0) {
-        showToast(t("toastGalleryLimit"), 3500);
-        e.target.value = "";
-        return;
-      }
-      const files = selected.slice(0, remaining);
-      if (selected.length > remaining) {
-        showToast(t("toastGalleryLimit"), 3500);
-      }
-
-      const newPending = files.map((f, i) => ({
-        id: `${Date.now()}-${i}`,
-        file: f,
-        blobUrl: URL.createObjectURL(f)
-      }));
-      pendingUploads.push(...newPending);
-      renderGalleryPreviews();
-
-      try {
-        showToast(t("uploadingPhoto"));
-        const uploadedUrls = [];
-        for (const item of newPending) {
-          try {
-            const url = await compressAndUploadImage(item.file);
-            uploadedUrls.push(url);
-          } finally {
-            URL.revokeObjectURL(item.blobUrl);
-            pendingUploads = pendingUploads.filter((p) => p.id !== item.id);
-            if (uploadedUrls.length) {
-              const curr = getGalleryUrls();
-              const next = [...curr, uploadedUrls[uploadedUrls.length - 1]].slice(0, MAX_GALLERY_PHOTOS);
-              document.getElementById("fGallery").value = next.join("\n");
-              uploadedUrls.length = 0;
-            }
-            renderGalleryPreviews();
-          }
-        }
-        showToast(t("toastUploadSuccess"));
-      } catch (err) {
-        showToast(t("toastUploadError") + err.message, 4000);
-      } finally {
+        URL.revokeObjectURL(localPreview);
         e.target.value = "";
       }
     });
@@ -1352,16 +1195,13 @@
       dataUrl = canvas.toDataURL("image/jpeg", quality);
     }
 
-    const res = await fetch(`${R2_WORKER_BASE}/upload`, {
+    const res = await fetch("/api/upload", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ data_url: dataUrl, filename: file.name })
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    if (data.delete_token && data.key) {
-      sessionUploads.set(data.url, { key: data.key, delete_token: data.delete_token });
-    }
     return data.url;
   }
 

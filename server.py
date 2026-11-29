@@ -26,9 +26,10 @@ BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "hostels.db"
 SEED_PATH = BASE_DIR / "hostels.json"
 UPLOADS_DIR = BASE_DIR / "uploads"
-R2_PUBLIC_PREFIX = "https://pub-56964d3a03044cf8a21459cd80ec5be8.r2.dev/"
-R2_WORKER_URL = os.environ.get("R2_WORKER_URL", "https://utycc-hostels-r2.aks251102.workers.dev")
-R2_ADMIN_SECRET = os.environ.get("R2_ADMIN_SECRET", "")
+CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "dh6jges3r")
+CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "")
+CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "")
+CLOUDINARY_UPLOAD_PRESET = os.environ.get("CLOUDINARY_UPLOAD_PRESET", "")
 
 ALLOWED_STATIC_EXTS = {
     ".html", ".css", ".js", ".json", ".webmanifest", ".svg", ".png",
@@ -401,33 +402,24 @@ def resolve_google_maps_url(raw_input):
     return {"ok": True, **found, "resolved_url": final_url}
 
 
-def collect_r2_keys(conn):
-    keys = set()
-    rows = conn.execute("SELECT thumbnail_url, header_image_url, gallery_json FROM hostels").fetchall()
-    for row in rows:
-        urls = [row["thumbnail_url"] or "", row["header_image_url"] or ""]
-        urls.extend(loads_list(row["gallery_json"]))
-        for u in urls:
-            if isinstance(u, str) and u.startswith(R2_PUBLIC_PREFIX):
-                key = u[len(R2_PUBLIC_PREFIX):]
-                if key.startswith("uploads/"):
-                    keys.add(key)
-    return keys
+def upload_to_cloudinary(data_url):
+    endpoint = f"https://api.cloudinary.com/v1_1/{CLOUDINARY_CLOUD_NAME}/image/upload"
+    fields = {"file": data_url, "folder": "utycc-hostels"}
+    if CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
+        ts = str(int(datetime.now(timezone.utc).timestamp()))
+        params = f"folder=utycc-hostels&timestamp={ts}{CLOUDINARY_API_SECRET}"
+        sig = hashlib.sha1(params.encode("utf-8")).hexdigest()
+        fields.update({"api_key": CLOUDINARY_API_KEY, "timestamp": ts, "signature": sig})
+    elif CLOUDINARY_UPLOAD_PRESET:
+        fields["upload_preset"] = CLOUDINARY_UPLOAD_PRESET
+    else:
+        return None
 
-
-def purge_r2_keys(keys):
-    if not keys or not R2_ADMIN_SECRET:
-        return
-    try:
-        req = urllib.request.Request(
-            f"{R2_WORKER_URL}/delete",
-            data=json.dumps({"keys": sorted(keys)}).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Admin-Secret": R2_ADMIN_SECRET},
-            method="POST",
-        )
-        urllib.request.urlopen(req, timeout=10).read()
-    except Exception:
-        pass
+    encoded = urllib.parse.urlencode(fields).encode("utf-8")
+    req = urllib.request.Request(endpoint, data=encoded, method="POST")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+        return res.get("secure_url") or res.get("url")
 
 
 class HostelHandler(SimpleHTTPRequestHandler):
@@ -568,6 +560,15 @@ class HostelHandler(SimpleHTTPRequestHandler):
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Image exceeds 5MB"})
             return
 
+        try:
+            cloud_url = upload_to_cloudinary(data_url)
+            if cloud_url:
+                self.send_json(HTTPStatus.OK, {"ok": True, "url": cloud_url})
+                return
+        except Exception as exc:
+            self.send_json(HTTPStatus.BAD_GATEWAY, {"error": f"Cloudinary upload failed: {exc}"})
+            return
+
         UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
         filename = f"{digest}.{ext}"
@@ -620,7 +621,6 @@ class HostelHandler(SimpleHTTPRequestHandler):
         conn = get_conn()
         try:
             conn.execute("BEGIN IMMEDIATE;")
-            keys_before = collect_r2_keys(conn)
 
             for item in added:
                 clean = sanitize_hostel_payload(item)
@@ -721,11 +721,7 @@ class HostelHandler(SimpleHTTPRequestHandler):
                 )
                 applied["deleted"] += 1
 
-            keys_after = collect_r2_keys(conn)
             conn.commit()
-            orphan_keys = keys_before - keys_after
-            if orphan_keys:
-                purge_r2_keys(orphan_keys)
             rows = conn.execute(
                 "SELECT * FROM hostels ORDER BY gender DESC, price_min_mmk ASC, name ASC"
             ).fetchall()

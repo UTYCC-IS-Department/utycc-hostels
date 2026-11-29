@@ -276,7 +276,7 @@
 
             <div class="form-group">
               <div class="field-header-row">
-                <label data-i18n="lblThumb">ပင်မပုံ (၁ ပုံ)</label>
+                <label data-i18n="lblThumb">အဆောင်ဓာတ်ပုံ (၁ ပုံ)</label>
                 <button id="btnToggleThumbUrl" type="button" class="text-toggle-btn" data-i18n="btnPasteUrl">URL ထည့်ရန်</button>
               </div>
               <label id="thumbDropZone" class="photo-drop-zone">
@@ -286,22 +286,9 @@
               </label>
               <div id="fThumbPreviewWrap" class="thumb-preview-wrap hidden">
                 <img id="fThumbPreview" class="upload-preview" alt="Cover preview" />
-                <button id="btnClearThumb" type="button" class="preview-remove-btn" title="Remove cover photo">&times;</button>
+                <button id="btnClearThumb" type="button" class="preview-remove-btn" title="Remove photo">&times;</button>
               </div>
               <input id="fThumb" class="hidden" type="text" placeholder="https://..." />
-            </div>
-
-            <div class="form-group">
-              <div class="field-header-row">
-                <label data-i18n="lblGallery">ဓာတ်ပုံများ (အများဆုံး ၇ ပုံ)</label>
-                <div class="field-header-actions">
-                  <span id="fGalleryCount" class="gallery-count-badge">0 / 7</span>
-                  <button id="btnToggleGalleryUrl" type="button" class="text-toggle-btn" data-i18n="btnPasteUrl">URL ထည့်ရန်</button>
-                </div>
-              </div>
-              <input id="fGalleryFiles" type="file" accept="image/*" multiple hidden />
-              <div id="fGalleryPreview" class="gallery-preview-grid"></div>
-              <textarea id="fGallery" class="hidden" rows="2" placeholder="https://..."></textarea>
             </div>
           </div>
         </details>
