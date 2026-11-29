@@ -355,11 +355,15 @@
       }
 
       const isGirls = h.gender === "Girls";
+      const displayName = getDisplayName(h);
       const icon = L.divIcon({
-        className: "",
-        html: `<div class="price-marker ${isGirls ? "girls" : "boys"}">${escapeHtml(formatShortPrice(h.price_min_mmk))}</div>`,
-        iconSize: [52, 24],
-        iconAnchor: [26, 12]
+        className: "custom-pin-icon",
+        html: `<div class="map-pin-wrap">
+          <div class="price-marker ${isGirls ? "girls" : "boys"}">${escapeHtml(formatShortPrice(h.price_min_mmk))}</div>
+          <div class="pin-name">${escapeHtml(displayName)}</div>
+        </div>`,
+        iconSize: [120, 44],
+        iconAnchor: [60, 14]
       });
 
       const marker = L.marker([lat, lng], { icon }).addTo(state.mainMarkersLayer);
