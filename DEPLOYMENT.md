@@ -1,53 +1,32 @@
-# Deployment Guide — `utycc-hostel.run.place` (`myOracle2`)
+# Deployment Guide — `utycc-hostel.run.place` (`myDigitalOcean`)
 
-## Current Check Status (Observed)
+## Live Server Status
 - **GitHub Public Repo:** https://github.com/UTYCC-IS-Department/utycc-hostels
-- **DNS (`utycc-hostel.run.place`):** Resolves to `168.110.45.33` (`dig +short utycc-hostel.run.place`).
-- **OS Detected on `myOracle2` (`oracle-sec`, user `opc`):** **Oracle Linux Server 9.8** (neither `nginx` nor `httpd`/`apache2` installed yet).
-- **Why `dnf install` froze `myOracle2`:** During `sudo dnf install -y git nginx`, the connection closed (`Connection to 168.110.45.33 closed by remote host`) and subsequent SSH attempts timed out during banner exchange (`Connection timed out during banner exchange`). On Oracle Cloud Free Tier `1 GB RAM` VMs, `dnf` metadata caching can OOM-freeze the instance if swap is not enabled first.
-- **How to recover `myOracle2`:** Open **Oracle Cloud Console → Compute → Instances → `myOracle2` (`oracle-sec`) → Reboot**. Then create a 1 GB swap file first before installing packages!
+- **Server:** `myDigitalOcean` (`ubuntu-s-1vcpu-512mb-10gb-sgp1`, Singapore)
+- **Public IP:** `209.97.174.141`
+- **OS:** Ubuntu 24.04.5 LTS (`512 MB` RAM + `1.0 GB` `/swapfile`)
+- **Live HTTP URL:** http://209.97.174.141
+- **Domain:** `utycc-hostel.run.place` *(Update DNS `A` record from `168.110.45.33` → `209.97.174.141`, then run Certbot below for HTTPS)*
 
 ---
 
 ## Why Nginx Instead of Apache?
-
-| Factor | **Nginx (Recommended)** | **Apache (`httpd`)** |
-| :--- | :--- | :--- |
-| **Memory Usage** | Very low (~10–25 MB RAM), event-driven — ideal for 1 GB RAM Oracle Free Tier VMs | Higher per-process/thread memory footprint |
-| **Reverse Proxy to `server.py`** | Built-in `proxy_pass` with clean header forwarding and buffering | Requires `mod_proxy` + `mod_proxy_http` |
-| **SSL (`certbot`)** | `certbot --nginx` auto-configures HTTPS & HTTP→HTTPS redirect cleanly | Works via `python3-certbot-apache`, slightly heavier config |
-
-Because our backend is a lightweight Python `ThreadingHTTPServer` (`server.py` on port `8080`) with SQLite (`hostels.db`), **Nginx** acting as a reverse proxy on ports `80`/`443` is the fastest, lowest-RAM choice.
+- **Low RAM Footprint:** Nginx uses ~10–15 MB RAM (event-driven), ideal for a 512 MB VPS (total server usage with Ubuntu + Nginx + Python `server.py` is only **~169 MB**).
+- **Reverse Proxy:** Cleanly forwards HTTP/HTTPS traffic on ports `80`/`443` to `127.0.0.1:8080`.
+- **Easy SSL:** `certbot --nginx` automatically configures Let's Encrypt HTTPS certificates and auto-renewal.
 
 ---
 
-## Step-by-Step Server Setup (Once `myOracle2` SSH Responds)
+## What Was Installed & Configured
 
-### 0. Create 1 GB Swap First (Prevents `dnf` OOM Freeze on 1 GB RAM)
+### 1. 1 GB Swap File
 ```bash
-sudo fallocate -l 1G /swapfile
-sudo chmod 600 /swapfile
-sudo mkswap /swapfile
-sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
 ```
 
-### 1. Install Packages (Oracle Linux 9.8 `opc`)
-```bash
-sudo dnf install -y git nginx oracle-epel-release-el9
-sudo dnf install -y certbot python3-certbot-nginx
-```
-
-### 2. Clone the Public Repository
-```bash
-sudo mkdir -p /opt/utycc-hostels
-sudo chown -R opc:opc /opt/utycc-hostels
-git clone https://github.com/UTYCC-IS-Department/utycc-hostels.git /opt/utycc-hostels
-```
-
-### 3. Create `systemd` Service (`/etc/systemd/system/utycc-hostels.service`)
-Keeps `server.py` running in the background on `127.0.0.1:8080` and auto-restarts on reboot:
-
+### 2. Application & `systemd` Service (`/etc/systemd/system/utycc-hostels.service`)
+Cloned to `/opt/utycc-hostels` (owned by `www-data:www-data`):
 ```ini
 [Unit]
 Description=UTYCC Hostels Web Server (Python + SQLite)
@@ -55,7 +34,8 @@ After=network.target
 
 [Service]
 Type=simple
-User=opc
+User=www-data
+Group=www-data
 WorkingDirectory=/opt/utycc-hostels
 ExecStart=/usr/bin/python3 /opt/utycc-hostels/server.py 8080
 Restart=always
@@ -65,18 +45,12 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-Enable and start it:
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now utycc-hostels
-sudo systemctl status utycc-hostels
-```
-
-### 4. Configure Nginx Reverse Proxy (`/etc/nginx/conf.d/utycc-hostel.conf`)
+### 3. Nginx Config (`/etc/nginx/sites-available/utycc-hostel`)
 ```nginx
 server {
-    listen 80;
-    server_name utycc-hostel.run.place;
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name utycc-hostel.run.place 209.97.174.141 _;
 
     client_max_body_size 5M;
 
@@ -91,30 +65,13 @@ server {
 }
 ```
 
-Test and start Nginx:
+### 4. Certbot Installed (`python3-certbot-nginx`)
+Once your DNS `A` record for `utycc-hostel.run.place` points to **`209.97.174.141`**, run on `myDigitalOcean`:
 ```bash
-sudo nginx -t
-sudo systemctl enable --now nginx
+certbot --nginx -d utycc-hostel.run.place
 ```
 
-### 5. Open Firewall & SELinux (Oracle Linux)
+### 5. Updating the App Later
 ```bash
-sudo firewall-cmd --permanent --add-service=http
-sudo firewall-cmd --permanent --add-service=https
-sudo firewall-cmd --reload
-
-# Allow Nginx to connect to localhost:8080 under SELinux
-sudo setsebool -P httpd_can_network_connect 1
-```
-*(Also ensure **ports 80 and 443** are allowed in **Oracle Cloud VCN → Security Lists → Ingress Rules** for `0.0.0.0/0`.)*
-
-### 6. Enable Free HTTPS with Certbot
-```bash
-sudo certbot --nginx -d utycc-hostel.run.place
-```
-
-### 7. Verify Deployment
-```bash
-curl -I http://127.0.0.1:8080/api/hostels
-curl -I https://utycc-hostel.run.place
+ssh myDigitalOcean "git -C /opt/utycc-hostels pull && systemctl restart utycc-hostels"
 ```
