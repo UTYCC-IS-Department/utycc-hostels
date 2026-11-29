@@ -23,20 +23,28 @@
   <!-- Sticky Top Navigation Bar -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" id="brandHome" role="button" tabindex="0">
-        <div class="brand-logo"><img src="/icons/utycc-logo.png" alt="UTYCC" class="brand-logo-img" /></div>
-        <div class="brand-text">
-          <h1 id="brandTitle">UTYCC အဆောင်များ</h1>
-          <span id="brandSubtitle">ပြင်ဦးလွင် • ကျောင်းအနီး</span>
+      <div class="topbar-main-row">
+        <div class="brand" id="brandHome" role="button" tabindex="0">
+          <div class="brand-logo"><img src="/icons/utycc-logo.png" alt="UTYCC" class="brand-logo-img" /></div>
+          <div class="brand-text">
+            <h1 id="brandTitle">UTYCC အဆောင်များ</h1>
+            <span id="brandSubtitle">ပြင်ဦးလွင် • ကျောင်းအနီး</span>
+          </div>
+        </div>
+
+        <div class="topbar-utility">
+          <button id="btnInstallApp" class="nav-btn nav-btn-install hidden" type="button">
+            <span>📲</span>
+            <span data-i18n="btnInstallApp">App ထည့်</span>
+          </button>
+
+          <button id="btnLangToggle" class="nav-btn nav-btn-lang" type="button" title="Switch Language">
+            EN
+          </button>
         </div>
       </div>
 
       <nav class="top-actions" aria-label="Senior Actions">
-        <button id="btnInstallApp" class="nav-btn nav-btn-install hidden" type="button">
-          <span>📲</span>
-          <span data-i18n="btnInstallApp">App ထည့်</span>
-        </button>
-
         <button id="btnSeniorOpen" class="nav-btn nav-btn-add" type="button">
           <span class="icon">+</span>
           <span data-i18n="btnAddEdit">ထည့်/ပြင်</span>
@@ -45,10 +53,6 @@
         <button id="btnPublishOpen" class="nav-btn nav-btn-publish" type="button">
           <span data-i18n="btnPublish">အများသုံးတင်မည်</span>
           <span id="publishBadge" class="badge hidden">0</span>
-        </button>
-
-        <button id="btnLangToggle" class="nav-btn nav-btn-lang" type="button" title="Switch Language">
-          EN
         </button>
       </nav>
     </div>
