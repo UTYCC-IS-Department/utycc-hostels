@@ -531,6 +531,98 @@
       .join("");
   }
 
+  const MAX_GALLERY_PHOTOS = 7;
+  const R2_WORKER_BASE = "https://utycc-hostels-r2.aks251102.workers.dev";
+  const sessionUploads = new Map(); // url -> { key, delete_token }
+  let pendingUploads = []; // [{ id, blobUrl }]
+  let deferredInstallPrompt = null;
+
+  function renderThumbPreview(url) {
+    const zone = document.getElementById("thumbDropZone");
+    const wrap = document.getElementById("fThumbPreviewWrap");
+    const prev = document.getElementById("fThumbPreview");
+    const clean = (url || "").trim();
+    if (clean) {
+      prev.src = clean;
+      wrap.classList.remove("hidden");
+      zone.classList.add("hidden");
+    } else {
+      prev.src = "";
+      wrap.classList.add("hidden");
+      zone.classList.remove("hidden");
+    }
+  }
+
+  function getGalleryUrls() {
+    return document
+      .getElementById("fGallery")
+      .value.split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function renderGalleryPreviews() {
+    const urls = getGalleryUrls().slice(0, MAX_GALLERY_PHOTOS);
+    const grid = document.getElementById("fGalleryPreview");
+    const badge = document.getElementById("fGalleryCount");
+    const fileInput = document.getElementById("fGalleryFiles");
+
+    const total = urls.length + pendingUploads.length;
+    badge.textContent = `${Math.min(total, MAX_GALLERY_PHOTOS)} / ${MAX_GALLERY_PHOTOS}`;
+    const atLimit = total >= MAX_GALLERY_PHOTOS;
+    fileInput.disabled = atLimit;
+
+    const savedHtml = urls
+      .map(
+        (url, idx) => `
+        <div class="gallery-preview-item">
+          <img src="${escapeHtml(url)}" alt="Gallery ${idx + 1}" loading="lazy" />
+          <button type="button" class="preview-cover-btn" data-set-cover="${idx}" title="Set as cover">${escapeHtml(t("setCoverLabel"))}</button>
+          <button type="button" class="preview-remove-btn" data-remove-gallery="${idx}" title="Remove photo">&times;</button>
+        </div>`
+      )
+      .join("");
+
+    const pendingHtml = pendingUploads
+      .map(
+        (p) => `
+        <div class="gallery-preview-item uploading">
+          <img src="${escapeHtml(p.blobUrl)}" alt="Uploading..." />
+        </div>`
+      )
+      .join("");
+
+    const addTileHtml = !atLimit
+      ? `<label for="fGalleryFiles" class="gallery-add-tile">
+           <span style="font-size:20px;line-height:1;">+</span>
+           <span>${escapeHtml(t("addMorePhotos"))}</span>
+         </label>`
+      : "";
+
+    grid.innerHTML = savedHtml + pendingHtml + addTileHtml;
+  }
+
+  function deleteSessionUploadIfOwned(url) {
+    const entry = sessionUploads.get(url);
+    if (!entry || !entry.delete_token) return;
+    sessionUploads.delete(url);
+    fetch(`${R2_WORKER_BASE}/delete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: entry.key, delete_token: entry.delete_token })
+    }).catch(() => {});
+  }
+
+  function updateCoordsUI(lat, lng, moveMap = true) {
+    const fLat = Number(lat).toFixed(6);
+    const fLng = Number(lng).toFixed(6);
+    document.getElementById("fLat").value = fLat;
+    document.getElementById("fLng").value = fLng;
+    const pill = document.getElementById("coordsSummaryPill");
+    if (pill) pill.textContent = `📍 ${fLat}, ${fLng}`;
+    if (moveMap) initPickerMap(Number(lat), Number(lng));
+  }
+
   function openFormModal(id = null) {
     const isEdit = Boolean(id);
     const hostel = isEdit ? getMergedHostels().find((x) => x.id === id) : null;
@@ -546,15 +638,9 @@
     document.getElementById("fRules").value = hostel ? (hostel.rules || []).join("\n") : "";
     document.getElementById("fNotes").value = hostel ? (hostel.notes || []).join("\n") : "";
     document.getElementById("fThumb").value = hostel ? hostel.thumbnail_url || "" : "";
-    const prev = document.getElementById("fThumbPreview");
-    if (hostel && hostel.thumbnail_url) {
-      prev.src = hostel.thumbnail_url;
-      prev.classList.remove("hidden");
-    } else {
-      prev.src = "";
-      prev.classList.add("hidden");
-    }
-    document.getElementById("fGallery").value = hostel ? (hostel.gallery_images || []).join("\n") : "";
+    renderThumbPreview(hostel ? hostel.thumbnail_url || "" : "");
+    document.getElementById("fGallery").value = hostel ? (hostel.gallery_images || []).slice(0, 7).join("\n") : "";
+    renderGalleryPreviews();
     document.getElementById("fMapLink").value = "";
 
     const existingServices = hostel ? hostel.services || [] : [];
@@ -571,8 +657,7 @@
 
     const lat = hostel?.coordinates?.lat ?? CAMPUS_COORDS.lat;
     const lng = hostel?.coordinates?.lng ?? CAMPUS_COORDS.lng;
-    document.getElementById("fLat").value = lat;
-    document.getElementById("fLng").value = lng;
+    updateCoordsUI(lat, lng, false);
 
     document.getElementById("btnDeleteInForm").classList.toggle("hidden", !isEdit);
 
@@ -589,14 +674,12 @@
 
       state.pickerMarker.on("dragend", () => {
         const pos = state.pickerMarker.getLatLng();
-        document.getElementById("fLat").value = pos.lat.toFixed(6);
-        document.getElementById("fLng").value = pos.lng.toFixed(6);
+        updateCoordsUI(pos.lat, pos.lng, false);
       });
 
       state.pickerMap.on("click", (e) => {
         state.pickerMarker.setLatLng(e.latlng);
-        document.getElementById("fLat").value = e.latlng.lat.toFixed(6);
-        document.getElementById("fLng").value = e.latlng.lng.toFixed(6);
+        updateCoordsUI(e.latlng.lat, e.latlng.lng, false);
       });
     } else {
       state.pickerMap.invalidateSize();
@@ -606,16 +689,59 @@
   }
 
   function extractCoordsFromLink(url) {
-    const patterns = [
-      /@(-?\d+\.\d+),(-?\d+\.\d+)/,
+    const direct = String(url || "").trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+    if (direct) return { lat: parseFloat(direct[1]), lng: parseFloat(direct[2]), exact: true };
+
+    const exactPatterns = [
       /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-      /[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/
+      /[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/,
+      /\/place\/(-?\d+\.\d+),(-?\d+\.\d+)/
     ];
-    for (const re of patterns) {
+    for (const re of exactPatterns) {
       const m = url.match(re);
-      if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+      if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), exact: true };
     }
+    const center = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+    if (center) return { lat: parseFloat(center[1]), lng: parseFloat(center[2]), exact: false };
     return null;
+  }
+
+  async function resolveMapLink(rawInput) {
+    const text = (rawInput || "").trim();
+    if (!text) return;
+
+    const local = extractCoordsFromLink(text);
+    if (local && local.exact) {
+      updateCoordsUI(local.lat, local.lng, true);
+      showToast(t("toastCoordsExtracted"));
+      return;
+    }
+
+    showToast(t("resolvingMap"), 3000);
+    const endpoints = [
+      `${R2_WORKER_BASE}/resolve-map?url=${encodeURIComponent(text)}`,
+      `/api/resolve-map?url=${encodeURIComponent(text)}`
+    ];
+    for (const ep of endpoints) {
+      try {
+        const res = await fetch(ep);
+        const data = await res.json();
+        if (res.ok && data.ok && typeof data.lat === "number" && typeof data.lng === "number") {
+          updateCoordsUI(data.lat, data.lng, true);
+          showToast(t("toastCoordsExtracted"));
+          return;
+        }
+      } catch {
+        // try fallback
+      }
+    }
+
+    if (local) {
+      updateCoordsUI(local.lat, local.lng, true);
+      showToast(t("toastCoordsExtracted"));
+      return;
+    }
+    showToast(t("toastCoordsFailed"), 3500);
   }
 
   function handleFormSubmit(e) {
@@ -658,7 +784,7 @@
       rules: lines(document.getElementById("fRules").value),
       notes: lines(document.getElementById("fNotes").value),
       thumbnail_url: document.getElementById("fThumb").value.trim(),
-      gallery_images: lines(document.getElementById("fGallery").value),
+      gallery_images: lines(document.getElementById("fGallery").value).slice(0, MAX_GALLERY_PHOTOS),
       coordinates: { lat, lng }
     };
 
@@ -1004,16 +1130,39 @@
     document.getElementById("btnDeleteInForm").addEventListener("click", handleDeleteCurrent);
 
     document.getElementById("btnExtractCoords").addEventListener("click", () => {
-      const link = document.getElementById("fMapLink").value.trim();
-      const coords = extractCoordsFromLink(link);
-      if (!coords) {
-        showToast(t("toastCoordsFailed"));
+      resolveMapLink(document.getElementById("fMapLink").value);
+    });
+
+    document.getElementById("fMapLink").addEventListener("paste", (e) => {
+      setTimeout(() => resolveMapLink(e.target.value), 0);
+    });
+
+    document.getElementById("btnUseGps").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        showToast(t("gpsDenied"), 3500);
         return;
       }
-      document.getElementById("fLat").value = coords.lat.toFixed(6);
-      document.getElementById("fLng").value = coords.lng.toFixed(6);
-      initPickerMap(coords.lat, coords.lng);
-      showToast(t("toastCoordsExtracted"));
+      showToast(t("gettingGps"), 3000);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          updateCoordsUI(pos.coords.latitude, pos.coords.longitude, true);
+          showToast(t("toastCoordsExtracted"));
+        },
+        () => showToast(t("gpsDenied"), 3500),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
+    document.getElementById("btnToggleManualCoords").addEventListener("click", () => {
+      document.getElementById("manualCoordsRow").classList.toggle("hidden");
+    });
+
+    document.getElementById("btnToggleThumbUrl").addEventListener("click", () => {
+      document.getElementById("fThumb").classList.toggle("hidden");
+    });
+
+    document.getElementById("btnToggleGalleryUrl").addEventListener("click", () => {
+      document.getElementById("fGallery").classList.toggle("hidden");
     });
 
     document.getElementById("btnCopyFormCoords").addEventListener("click", () => {
@@ -1023,16 +1172,27 @@
       copyToClipboard(buildGoogleMapsUrl(lat, lng, name));
     });
 
+    document.getElementById("fThumb").addEventListener("input", (e) => {
+      renderThumbPreview(e.target.value);
+    });
+
+    document.getElementById("btnClearThumb").addEventListener("click", () => {
+      const oldUrl = document.getElementById("fThumb").value.trim();
+      deleteSessionUploadIfOwned(oldUrl);
+      document.getElementById("fThumb").value = "";
+      renderThumbPreview("");
+    });
+
     document.getElementById("fThumbFile").addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      const oldUrl = document.getElementById("fThumb").value.trim();
       try {
         showToast(t("uploadingPhoto"));
         const url = await compressAndUploadImage(file);
+        if (oldUrl && oldUrl !== url) deleteSessionUploadIfOwned(oldUrl);
         document.getElementById("fThumb").value = url;
-        const prev = document.getElementById("fThumbPreview");
-        prev.src = url;
-        prev.classList.remove("hidden");
+        renderThumbPreview(url);
         showToast(t("toastUploadSuccess"));
       } catch (err) {
         showToast(t("toastUploadError") + err.message, 4000);
@@ -1041,23 +1201,116 @@
       }
     });
 
+    document.getElementById("fGallery").addEventListener("input", () => {
+      renderGalleryPreviews();
+    });
+
+    document.getElementById("fGalleryPreview").addEventListener("click", (e) => {
+      const coverBtn = e.target.closest("[data-set-cover]");
+      if (coverBtn) {
+        const idx = Number(coverBtn.dataset.setCover);
+        const urls = getGalleryUrls();
+        const chosen = urls[idx];
+        if (chosen) {
+          document.getElementById("fThumb").value = chosen;
+          renderThumbPreview(chosen);
+          showToast(t("toastSetCover"));
+        }
+        return;
+      }
+
+      const btn = e.target.closest("[data-remove-gallery]");
+      if (!btn) return;
+      const idx = Number(btn.dataset.removeGallery);
+      const urls = getGalleryUrls();
+      const removedUrl = urls[idx];
+      urls.splice(idx, 1);
+      document.getElementById("fGallery").value = urls.join("\n");
+      renderGalleryPreviews();
+      if (removedUrl && !urls.includes(removedUrl) && document.getElementById("fThumb").value.trim() !== removedUrl) {
+        deleteSessionUploadIfOwned(removedUrl);
+      }
+    });
+
     document.getElementById("fGalleryFiles").addEventListener("change", async (e) => {
-      const files = [...(e.target.files || [])];
-      if (!files.length) return;
+      const selected = [...(e.target.files || [])];
+      if (!selected.length) return;
+      const existing = getGalleryUrls();
+      const remaining = MAX_GALLERY_PHOTOS - existing.length - pendingUploads.length;
+      if (remaining <= 0) {
+        showToast(t("toastGalleryLimit"), 3500);
+        e.target.value = "";
+        return;
+      }
+      const files = selected.slice(0, remaining);
+      if (selected.length > remaining) {
+        showToast(t("toastGalleryLimit"), 3500);
+      }
+
+      const newPending = files.map((f, i) => ({
+        id: `${Date.now()}-${i}`,
+        file: f,
+        blobUrl: URL.createObjectURL(f)
+      }));
+      pendingUploads.push(...newPending);
+      renderGalleryPreviews();
+
       try {
         showToast(t("uploadingPhoto"));
-        const urls = [];
-        for (const f of files) {
-          urls.push(await compressAndUploadImage(f));
+        const uploadedUrls = [];
+        for (const item of newPending) {
+          try {
+            const url = await compressAndUploadImage(item.file);
+            uploadedUrls.push(url);
+          } finally {
+            URL.revokeObjectURL(item.blobUrl);
+            pendingUploads = pendingUploads.filter((p) => p.id !== item.id);
+            if (uploadedUrls.length) {
+              const curr = getGalleryUrls();
+              const next = [...curr, uploadedUrls[uploadedUrls.length - 1]].slice(0, MAX_GALLERY_PHOTOS);
+              document.getElementById("fGallery").value = next.join("\n");
+              uploadedUrls.length = 0;
+            }
+            renderGalleryPreviews();
+          }
         }
-        const ta = document.getElementById("fGallery");
-        const existing = ta.value.trim();
-        ta.value = existing ? `${existing}\n${urls.join("\n")}` : urls.join("\n");
         showToast(t("toastUploadSuccess"));
       } catch (err) {
         showToast(t("toastUploadError") + err.message, 4000);
       } finally {
         e.target.value = "";
+      }
+    });
+
+    const installBtn = document.getElementById("btnInstallApp");
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+    if (!isStandalone && isIos) {
+      installBtn.classList.remove("hidden");
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (!isStandalone) installBtn.classList.remove("hidden");
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      installBtn.classList.add("hidden");
+    });
+
+    installBtn.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          installBtn.classList.add("hidden");
+        }
+        deferredInstallPrompt = null;
+      } else if (isIos) {
+        showToast(t("iosInstallHint"), 6500);
       }
     });
   }
@@ -1099,17 +1352,23 @@
       dataUrl = canvas.toDataURL("image/jpeg", quality);
     }
 
-    const res = await fetch("/api/upload", {
+    const res = await fetch(`${R2_WORKER_BASE}/upload`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ data_url: dataUrl, filename: file.name })
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (data.delete_token && data.key) {
+      sessionUploads.set(data.url, { key: data.key, delete_token: data.delete_token });
+    }
     return data.url;
   }
 
   async function boot() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
     bindEvents();
     await loadPublicHostels();
     applyLanguage();

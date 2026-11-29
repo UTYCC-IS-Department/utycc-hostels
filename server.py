@@ -7,24 +7,40 @@ Supports multi-senior concurrent delta publishing, change history, and JSON expo
 import base64
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import sqlite3
 import sys
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, unquote, urlparse
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "hostels.db"
 SEED_PATH = BASE_DIR / "hostels.json"
 UPLOADS_DIR = BASE_DIR / "uploads"
+R2_PUBLIC_PREFIX = "https://pub-56964d3a03044cf8a21459cd80ec5be8.r2.dev/"
+R2_WORKER_URL = os.environ.get("R2_WORKER_URL", "https://utycc-hostels-r2.aks251102.workers.dev")
+R2_ADMIN_SECRET = os.environ.get("R2_ADMIN_SECRET", "")
 
 ALLOWED_STATIC_EXTS = {
-    ".html", ".css", ".js", ".json", ".svg", ".png",
+    ".html", ".css", ".js", ".json", ".webmanifest", ".svg", ".png",
     ".jpg", ".jpeg", ".webp", ".ico", ".woff2", ".txt",
+}
+
+ALLOWED_MAP_HOSTS = {
+    "maps.app.goo.gl",
+    "goo.gl",
+    "maps.google.com",
+    "google.com",
+    "www.google.com",
 }
 
 PHONE_RE = re.compile(r"(09[\d\-\s]{7,13})")
@@ -298,7 +314,7 @@ def sanitize_hostel_payload(item: dict) -> dict:
         "room_types_and_prices": clean_list(item.get("room_types_and_prices")),
         "notes": notes,
         "benefits": benefits,
-        "gallery_images": clean_list(item.get("gallery_images")),
+        "gallery_images": clean_list(item.get("gallery_images"))[:7],
         "map_embed_url": str(item.get("map_embed_url", "")).strip(),
         "lat": lat,
         "lng": lng,
@@ -330,6 +346,88 @@ def summarize_diff(old: dict, new: dict) -> str:
     if old["gallery_images"] != new["gallery_images"] or old["thumbnail_url"] != new["thumbnail_url"]:
         changed.append("Photos updated")
     return ", ".join(changed) if changed else "Details updated"
+
+
+def extract_coords_from_text(text):
+    if not text:
+        return None
+    decoded = unquote(text)
+    patterns = [
+        (re.compile(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)"), "exact_pin"),
+        (re.compile(r"[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)"), "query_pin"),
+        (re.compile(r"/place/(-?\d+\.\d+),(-?\d+\.\d+)"), "place_pin"),
+        (re.compile(r"@(-?\d+\.\d+),(-?\d+\.\d+)"), "viewport_center"),
+        (re.compile(r"center=(-?\d+\.\d+)%2C(-?\d+\.\d+)", re.IGNORECASE), "og_center"),
+    ]
+    for regex, source in patterns:
+        m = regex.search(decoded) or regex.search(text)
+        if m:
+            lat, lng = float(m.group(1)), float(m.group(2))
+            if -90 <= lat <= 90 and -180 <= lng <= 180:
+                return {"lat": lat, "lng": lng, "source": source}
+    return None
+
+
+def resolve_google_maps_url(raw_input):
+    m_url = re.search(r"https?://[^\s<>\"']+", str(raw_input or ""))
+    target = m_url.group(0) if m_url else str(raw_input or "").strip()
+
+    m_direct = re.match(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$", target)
+    if m_direct:
+        return {"ok": True, "lat": float(m_direct.group(1)), "lng": float(m_direct.group(2)), "source": "direct_coords"}
+
+    parsed = urlparse(target)
+    if parsed.scheme not in ("http", "https") or (parsed.hostname or "").lower() not in ALLOWED_MAP_HOSTS:
+        raise ValueError("Only Google Maps links are allowed")
+
+    inline = extract_coords_from_text(target)
+    if inline and inline["source"] != "viewport_center":
+        return {"ok": True, **inline, "resolved_url": target}
+
+    req = urllib.request.Request(
+        target,
+        headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36"},
+    )
+    with urllib.request.urlopen(req, timeout=12) as resp:
+        final_url = resp.geturl() or target
+        found = extract_coords_from_text(final_url)
+        if not found:
+            html_body = resp.read(256 * 1024).decode("utf-8", errors="replace")
+            found = extract_coords_from_text(html_body)
+    if not found and inline:
+        found = inline
+    if not found:
+        raise ValueError("Could not find coordinates in Google Maps link")
+    return {"ok": True, **found, "resolved_url": final_url}
+
+
+def collect_r2_keys(conn):
+    keys = set()
+    rows = conn.execute("SELECT thumbnail_url, header_image_url, gallery_json FROM hostels").fetchall()
+    for row in rows:
+        urls = [row["thumbnail_url"] or "", row["header_image_url"] or ""]
+        urls.extend(loads_list(row["gallery_json"]))
+        for u in urls:
+            if isinstance(u, str) and u.startswith(R2_PUBLIC_PREFIX):
+                key = u[len(R2_PUBLIC_PREFIX):]
+                if key.startswith("uploads/"):
+                    keys.add(key)
+    return keys
+
+
+def purge_r2_keys(keys):
+    if not keys or not R2_ADMIN_SECRET:
+        return
+    try:
+        req = urllib.request.Request(
+            f"{R2_WORKER_URL}/delete",
+            data=json.dumps({"keys": sorted(keys)}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Admin-Secret": R2_ADMIN_SECRET},
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception:
+        pass
 
 
 class HostelHandler(SimpleHTTPRequestHandler):
@@ -389,6 +487,18 @@ class HostelHandler(SimpleHTTPRequestHandler):
                 self.send_json(HTTPStatus.OK, {"history": history})
             finally:
                 conn.close()
+            return
+
+        if path == "/api/resolve-map":
+            qs = parse_qs(parsed.query)
+            raw_url = (qs.get("url") or [""])[0]
+            try:
+                res = resolve_google_maps_url(raw_url)
+                self.send_json(HTTPStatus.OK, res)
+            except ValueError as ve:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(ve)})
+            except Exception as exc:
+                self.send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
             return
 
         if path == "/api/export":
@@ -510,6 +620,7 @@ class HostelHandler(SimpleHTTPRequestHandler):
         conn = get_conn()
         try:
             conn.execute("BEGIN IMMEDIATE;")
+            keys_before = collect_r2_keys(conn)
 
             for item in added:
                 clean = sanitize_hostel_payload(item)
@@ -610,7 +721,11 @@ class HostelHandler(SimpleHTTPRequestHandler):
                 )
                 applied["deleted"] += 1
 
+            keys_after = collect_r2_keys(conn)
             conn.commit()
+            orphan_keys = keys_before - keys_after
+            if orphan_keys:
+                purge_r2_keys(orphan_keys)
             rows = conn.execute(
                 "SELECT * FROM hostels ORDER BY gender DESC, price_min_mmk ASC, name ASC"
             ).fetchall()

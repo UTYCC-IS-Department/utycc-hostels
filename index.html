@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#4F46E5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="UTYCC Hostels" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <title>UTYCC အဆောင်များ • UTYCC Hostels</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,7 +24,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand" id="brandHome" role="button" tabindex="0">
-        <div class="brand-logo" aria-hidden="true">🏠</div>
+        <div class="brand-logo"><img src="/icons/utycc-logo.png" alt="UTYCC" class="brand-logo-img" /></div>
         <div class="brand-text">
           <h1 id="brandTitle">UTYCC အဆောင်များ</h1>
           <span id="brandSubtitle">ပြင်ဦးလွင် • ကျောင်းအနီး</span>
@@ -26,6 +32,11 @@
       </div>
 
       <nav class="top-actions" aria-label="Senior Actions">
+        <button id="btnInstallApp" class="nav-btn nav-btn-install hidden" type="button">
+          <span>📲</span>
+          <span data-i18n="btnInstallApp">App ထည့်</span>
+        </button>
+
         <button id="btnSeniorOpen" class="nav-btn nav-btn-add" type="button">
           <span class="icon">+</span>
           <span data-i18n="btnAddEdit">ထည့်/ပြင်</span>
@@ -216,12 +227,17 @@
         <div class="form-group">
           <label data-i18n="lblMapPicker">မြေပုံပေါ်တွင် နှိပ်၍ Pin ချပါ</label>
           <div class="map-link-row">
-            <input id="fMapLink" type="text" data-i18n-placeholder="lblMapLink" placeholder="Google Maps Link..." />
-            <button id="btnExtractCoords" class="btn-secondary" type="button" data-i18n="btnExtractCoords">Link မှယူမည်</button>
-            <button id="btnCopyFormCoords" class="btn-secondary" type="button" data-i18n="btnCopyCurrentCoords">Link ကူးမည်</button>
+            <input id="fMapLink" type="text" data-i18n-placeholder="lblMapLink" placeholder="Google Maps Share Link ထည့်ပါ..." />
+            <button id="btnExtractCoords" class="btn-secondary" type="button" data-i18n="btnExtractCoords">Link မှယူ</button>
+            <button id="btnUseGps" class="btn-secondary" type="button" title="Use GPS">📍 GPS</button>
+            <button id="btnCopyFormCoords" class="btn-secondary" type="button" data-i18n="btnCopyCurrentCoords">Link ကူး</button>
           </div>
           <div id="pickerMap" class="picker-map"></div>
-          <div class="coords-row">
+          <div class="coords-summary-bar">
+            <span id="coordsSummaryPill" class="coords-pill">📍 21.883200, 96.368800</span>
+            <button id="btnToggleManualCoords" type="button" class="text-toggle-btn" data-i18n="btnEditCoords">Lat/Lng ပြင်ရန်</button>
+          </div>
+          <div id="manualCoordsRow" class="coords-row hidden">
             <input id="fLat" type="number" step="any" placeholder="Lat" />
             <input id="fLng" type="number" step="any" placeholder="Lng" />
           </div>
@@ -259,24 +275,33 @@
             </div>
 
             <div class="form-group">
-              <label for="fThumb" data-i18n="lblThumb">ပင်မပုံ (ဖုန်းမှတင်ရန် သို့ URL)</label>
-              <div class="upload-row">
-                <input id="fThumb" type="text" placeholder="https://... or /uploads/..." />
-                <label class="btn-secondary upload-btn">
-                  <span data-i18n="btnUploadPhoto">📷 ဖုန်းမှပုံတင်မည်</span>
-                  <input id="fThumbFile" type="file" accept="image/*" hidden />
-                </label>
+              <div class="field-header-row">
+                <label data-i18n="lblThumb">ပင်မပုံ (၁ ပုံ)</label>
+                <button id="btnToggleThumbUrl" type="button" class="text-toggle-btn" data-i18n="btnPasteUrl">URL ထည့်ရန်</button>
               </div>
-              <img id="fThumbPreview" class="upload-preview hidden" alt="Cover preview" />
+              <label id="thumbDropZone" class="photo-drop-zone">
+                <span>📷</span>
+                <span data-i18n="btnUploadPhoto">ဖုန်းမှပုံတင်မည်</span>
+                <input id="fThumbFile" type="file" accept="image/*" hidden />
+              </label>
+              <div id="fThumbPreviewWrap" class="thumb-preview-wrap hidden">
+                <img id="fThumbPreview" class="upload-preview" alt="Cover preview" />
+                <button id="btnClearThumb" type="button" class="preview-remove-btn" title="Remove cover photo">&times;</button>
+              </div>
+              <input id="fThumb" class="hidden" type="text" placeholder="https://..." />
             </div>
 
             <div class="form-group">
-              <label for="fGallery" data-i18n="lblGallery">ဓာတ်ပုံများ (ဖုန်းမှတင်ရန် သို့ URL)</label>
-              <label class="btn-secondary upload-btn" style="align-self:flex-start; margin-bottom:6px;">
-                <span data-i18n="btnUploadGallery">📷 ဓာတ်ပုံများထပ်တင်မည်</span>
-                <input id="fGalleryFiles" type="file" accept="image/*" multiple hidden />
-              </label>
-              <textarea id="fGallery" rows="2" placeholder="https://... or /uploads/..."></textarea>
+              <div class="field-header-row">
+                <label data-i18n="lblGallery">ဓာတ်ပုံများ (အများဆုံး ၇ ပုံ)</label>
+                <div class="field-header-actions">
+                  <span id="fGalleryCount" class="gallery-count-badge">0 / 7</span>
+                  <button id="btnToggleGalleryUrl" type="button" class="text-toggle-btn" data-i18n="btnPasteUrl">URL ထည့်ရန်</button>
+                </div>
+              </div>
+              <input id="fGalleryFiles" type="file" accept="image/*" multiple hidden />
+              <div id="fGalleryPreview" class="gallery-preview-grid"></div>
+              <textarea id="fGallery" class="hidden" rows="2" placeholder="https://..."></textarea>
             </div>
           </div>
         </details>
