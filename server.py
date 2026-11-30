@@ -456,8 +456,13 @@ class HostelHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def end_headers(self):
-        if self.path.startswith("/uploads/"):
+        clean_path = urlparse(self.path).path
+        if clean_path.startswith("/uploads/"):
             self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        elif clean_path in ("/", "/index.html", "/sw.js") or clean_path.endswith((".html", ".js", ".css")):
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
         super().end_headers()
 
     def do_GET(self):

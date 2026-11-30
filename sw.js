@@ -1,4 +1,4 @@
-const CACHE_NAME = "utycc-hostels-v1";
+const CACHE_NAME = "utycc-hostels-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
