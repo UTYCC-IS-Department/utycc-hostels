@@ -1130,7 +1130,9 @@
     });
 
     const installBtn = document.getElementById("btnInstallApp");
-    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const isTelegramMiniApp = Boolean(tg && (tg.initData || (tg.platform && tg.platform !== "unknown")));
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true || isTelegramMiniApp;
 
     if (isStandalone) {
       installBtn.classList.add("hidden");
@@ -1208,7 +1210,21 @@
     return data.url;
   }
 
+  function initTelegramMiniApp() {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg) return;
+    try {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#4F46E5");
+      if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#F8FAFC");
+    } catch (_) {
+      // Ignore if outside Telegram container
+    }
+  }
+
   async function boot() {
+    initTelegramMiniApp();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }

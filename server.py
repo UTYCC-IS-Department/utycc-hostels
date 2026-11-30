@@ -6,14 +6,18 @@ Supports multi-senior concurrent delta publishing, change history, and JSON expo
 
 import base64
 import hashlib
+import hmac
 import json
 import mimetypes
 import os
 import re
 import sqlite3
 import sys
+import threading
 import urllib.parse
 import urllib.request
+
+import telegram_bot
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -580,10 +584,49 @@ class HostelHandler(SimpleHTTPRequestHandler):
 
         self.send_json(HTTPStatus.OK, {"ok": True, "url": f"/uploads/{filename}"})
 
+    def handle_telegram_webhook(self):
+        if not telegram_bot.get_bot_token():
+            self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Telegram bot token not configured"})
+            return
+
+        expected_secret = telegram_bot.get_webhook_secret()
+        if expected_secret:
+            provided = self.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+            if not hmac.compare_digest(provided, expected_secret):
+                self.send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid webhook secret"})
+                return
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
+            return
+
+        if length <= 0 or length > 1024 * 1024:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid payload size"})
+            return
+
+        try:
+            update = json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON"})
+            return
+
+        def _process():
+            try:
+                telegram_bot.handle_update(update)
+            except Exception as exc:
+                sys.stderr.write(f"[Telegram] Error handling update: {exc}\n")
+
+        threading.Thread(target=_process, daemon=True).start()
+        self.send_json(HTTPStatus.OK, {"ok": True})
+
     def do_POST(self):
         parsed = urlparse(self.path)
         if parsed.path == "/api/upload":
             return self.handle_upload()
+        if parsed.path == "/api/telegram/webhook":
+            return self.handle_telegram_webhook()
         if parsed.path != "/api/hostels/publish":
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint"})
             return
