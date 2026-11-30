@@ -196,19 +196,10 @@
       <form id="hostelForm" class="sheet-body form-body">
         <input type="hidden" id="formHostelId" />
 
-        <!-- 0. Quick Rooms Left (Top Priority for Seniors) -->
-        <div class="form-group priority-field rooms-left-box">
-          <label for="fRoomsLeft" data-i18n="lblRoomsLeft">လက်ကျန်အခန်း (တစ်ချက်နှိပ်၍ ရွေးပါ)</label>
-          <div class="rooms-quick-row">
-            <div id="roomsQuickPills" class="rooms-quick-pills">
-              <button type="button" class="rooms-quick-btn" data-rooms="" data-i18n="roomsUnset">မသတ်မှတ်</button>
-              <button type="button" class="rooms-quick-btn is-full" data-rooms="0" data-i18n="roomsFull">ပြည့်ပြီ</button>
-              <button type="button" class="rooms-quick-btn" data-rooms="1" data-i18n="roomsLeftOne">1 ခန်းကျန်</button>
-              <button type="button" class="rooms-quick-btn" data-rooms="2">2 ခန်းကျန်</button>
-              <button type="button" class="rooms-quick-btn" data-rooms="3">3 ခန်းကျန်</button>
-            </div>
-            <input id="fRoomsLeft" class="rooms-left-input" type="number" min="0" max="999" inputmode="numeric" placeholder="#" aria-label="Rooms left" />
-          </div>
+        <!-- 0. Rooms Left (Number only at top for Seniors) -->
+        <div class="form-group priority-field">
+          <label for="fRoomsLeft" data-i18n="lblRoomsLeft">လက်ကျန်အခန်း အရေအတွက်</label>
+          <input id="fRoomsLeft" type="number" min="0" max="999" inputmode="numeric" data-i18n-placeholder="roomsLeftPlaceholder" placeholder="ဥပမာ 1, 2 (0 = အခန်းမကျန်)" />
         </div>
 
         <!-- 1. Phone Number FIRST -->

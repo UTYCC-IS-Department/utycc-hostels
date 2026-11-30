@@ -507,6 +507,7 @@ button, input, select, textarea {
 .rooms-tag {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 10px;
@@ -524,47 +525,29 @@ button, input, select, textarea {
   background: #dc2626;
 }
 
-.rooms-quick-row {
+.detail-rooms-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-}
-
-.rooms-quick-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  flex: 1;
-}
-
-.rooms-quick-btn {
-  border: 1px solid var(--border);
-  background: #fff;
-  color: var(--ink);
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.rooms-quick-btn.active {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
-}
-
-.rooms-quick-btn.is-full.active {
-  background: #dc2626;
-  border-color: #dc2626;
-}
-
-.rooms-left-input {
-  width: 68px !important;
-  text-align: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
   font-weight: 700;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.detail-rooms-bar.low {
+  background: #fff7ed;
+  color: #9a3412;
+  border-color: #fed7aa;
+}
+
+.detail-rooms-bar.full {
+  background: #dc2626;
+  color: #fff;
+  border-color: #b91c1c;
 }
 
 .price-overlay {

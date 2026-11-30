@@ -189,9 +189,6 @@
     document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
       el.placeholder = t(el.getAttribute("data-i18n-placeholder"));
     });
-    document.querySelectorAll("#roomsQuickPills [data-rooms='2'], #roomsQuickPills [data-rooms='3']").forEach((btn) => {
-      btn.textContent = t("roomsLeftMany", { n: btn.dataset.rooms });
-    });
 
     updateDraftIndicators();
     renderAll();
@@ -211,17 +208,15 @@
     if (!label) return "";
     const n = Number(roomsLeft);
     const cls = n === 0 ? "full" : n <= 2 ? "low" : "";
-    const icon = n === 0 ? "⛔ " : n <= 2 ? "🔥 " : "✅ ";
-    return `<span class="rooms-tag ${cls}">${icon}${escapeHtml(label)}</span>`;
+    return `<span class="rooms-tag ${cls}">🛏️ ${escapeHtml(label)}</span>`;
   }
 
-  function syncRoomsQuickUI(val) {
-    const strVal = val === null || val === undefined || val === "" ? "" : String(val);
-    const input = document.getElementById("fRoomsLeft");
-    if (input) input.value = strVal;
-    document.querySelectorAll("#roomsQuickPills .rooms-quick-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.rooms === strVal);
-    });
+  function renderDetailRoomsBar(roomsLeft) {
+    const label = formatRoomsLeftText(roomsLeft);
+    if (!label) return "";
+    const n = Number(roomsLeft);
+    const cls = n === 0 ? "full" : n <= 2 ? "low" : "";
+    return `<div class="detail-rooms-bar ${cls}"><span>🛏️</span><span>${escapeHtml(label)}</span></div>`;
   }
 
   function updateDraftIndicators() {
@@ -464,6 +459,8 @@
 
     document.getElementById("detailBody").innerHTML = `
       <div class="priority-cards">
+        ${renderDetailRoomsBar(h.rooms_left)}
+
         <!-- 1. PHONE NUMBER -->
         <div class="priority-card phone-card">
           <div>
@@ -485,10 +482,7 @@
 
         <!-- 3. PRICE & ROOMS -->
         <div class="priority-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div class="priority-label">💰 ${escapeHtml(t("detailPrice"))}</div>
-            ${renderRoomsLeftBadge(h.rooms_left)}
-          </div>
+          <div class="priority-label">💰 ${escapeHtml(t("detailPrice"))}</div>
           <div class="priority-value">${formatPrice(h.price_min_mmk)} ${escapeHtml(t("perMonth"))}</div>
           ${
             (h.room_types_and_prices || []).length
@@ -605,7 +599,8 @@
 
     document.getElementById("formModalTitle").textContent = isEdit ? t("formEditTitle") : t("formAddTitle");
     document.getElementById("formHostelId").value = hostel ? hostel.id : "";
-    syncRoomsQuickUI(hostel && hostel.rooms_left !== null && hostel.rooms_left !== undefined ? hostel.rooms_left : "");
+    document.getElementById("fRoomsLeft").value =
+      hostel && hostel.rooms_left !== null && hostel.rooms_left !== undefined ? hostel.rooms_left : "";
     document.getElementById("fPhone").value = hostel ? hostel.phone || "" : "";
     document.getElementById("fName").value = hostel ? hostel.name || "" : "";
     document.getElementById("fGender").value = hostel ? hostel.gender : "Girls";
@@ -1101,16 +1096,6 @@
 
     document.getElementById("hostelForm").addEventListener("submit", handleFormSubmit);
     document.getElementById("btnDeleteInForm").addEventListener("click", handleDeleteCurrent);
-
-    document.getElementById("roomsQuickPills").addEventListener("click", (e) => {
-      const btn = e.target.closest(".rooms-quick-btn");
-      if (!btn) return;
-      syncRoomsQuickUI(btn.dataset.rooms);
-    });
-
-    document.getElementById("fRoomsLeft").addEventListener("input", (e) => {
-      syncRoomsQuickUI(e.target.value.trim());
-    });
 
     document.getElementById("btnExtractCoords").addEventListener("click", () => {
       resolveMapLink(document.getElementById("fMapLink").value);
