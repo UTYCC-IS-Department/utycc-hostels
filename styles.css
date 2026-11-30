@@ -525,26 +525,27 @@ button, input, select, textarea {
   background: #dc2626;
 }
 
-.detail-rooms-bar {
+.card-rooms-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  font-size: 13.5px;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
   font-weight: 700;
   background: #ecfdf5;
   color: #065f46;
   border: 1px solid #a7f3d0;
 }
 
-.detail-rooms-bar.low {
+.card-rooms-bar.low {
   background: #fff7ed;
   color: #9a3412;
   border-color: #fed7aa;
 }
 
-.detail-rooms-bar.full {
+.card-rooms-bar.full {
   background: #dc2626;
   color: #fff;
   border-color: #b91c1c;

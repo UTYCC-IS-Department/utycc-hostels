@@ -211,12 +211,12 @@
     return `<span class="rooms-tag ${cls}">🛏️ ${escapeHtml(label)}</span>`;
   }
 
-  function renderDetailRoomsBar(roomsLeft) {
+  function renderCardRoomsBar(roomsLeft) {
     const label = formatRoomsLeftText(roomsLeft);
     if (!label) return "";
     const n = Number(roomsLeft);
     const cls = n === 0 ? "full" : n <= 2 ? "low" : "";
-    return `<div class="detail-rooms-bar ${cls}"><span>🛏️</span><span>${escapeHtml(label)}</span></div>`;
+    return `<div class="card-rooms-bar ${cls}"><span>🛏️</span><span>${escapeHtml(label)}</span></div>`;
   }
 
   function updateDraftIndicators() {
@@ -291,10 +291,7 @@
               }
               <div class="card-badges-top">
                 <span class="gender-tag ${isGirls ? "girls" : "boys"}">${escapeHtml(genderLabel)}</span>
-                <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
-                  ${renderRoomsLeftBadge(h.rooms_left)}
-                  ${draftBadge}
-                </div>
+                ${draftBadge}
               </div>
               <div class="price-overlay">${formatPrice(h.price_min_mmk)} ${escapeHtml(t("perMonth"))}</div>
             </div>
@@ -306,6 +303,7 @@
                 <span>📍 ${escapeHtml(h.location || "Pyin Oo Lwin")}</span>
                 <span>🎓 ${escapeHtml(t("kmFromCampus", { d: dist }))}</span>
               </div>
+              ${renderCardRoomsBar(h.rooms_left)}
             </div>
           </article>
         `;
@@ -459,8 +457,6 @@
 
     document.getElementById("detailBody").innerHTML = `
       <div class="priority-cards">
-        ${renderDetailRoomsBar(h.rooms_left)}
-
         <!-- 1. PHONE NUMBER -->
         <div class="priority-card phone-card">
           <div>
