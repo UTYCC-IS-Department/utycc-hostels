@@ -189,9 +189,39 @@
     document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
       el.placeholder = t(el.getAttribute("data-i18n-placeholder"));
     });
+    document.querySelectorAll("#roomsQuickPills [data-rooms='2'], #roomsQuickPills [data-rooms='3']").forEach((btn) => {
+      btn.textContent = t("roomsLeftMany", { n: btn.dataset.rooms });
+    });
 
     updateDraftIndicators();
     renderAll();
+  }
+
+  function formatRoomsLeftText(roomsLeft) {
+    if (roomsLeft === null || roomsLeft === undefined || roomsLeft === "") return "";
+    const n = Number(roomsLeft);
+    if (!Number.isFinite(n) || n < 0) return "";
+    if (n === 0) return t("roomsFullBadge");
+    if (n === 1) return t("roomsLeftOne");
+    return t("roomsLeftMany", { n });
+  }
+
+  function renderRoomsLeftBadge(roomsLeft) {
+    const label = formatRoomsLeftText(roomsLeft);
+    if (!label) return "";
+    const n = Number(roomsLeft);
+    const cls = n === 0 ? "full" : n <= 2 ? "low" : "";
+    const icon = n === 0 ? "⛔ " : n <= 2 ? "🔥 " : "✅ ";
+    return `<span class="rooms-tag ${cls}">${icon}${escapeHtml(label)}</span>`;
+  }
+
+  function syncRoomsQuickUI(val) {
+    const strVal = val === null || val === undefined || val === "" ? "" : String(val);
+    const input = document.getElementById("fRoomsLeft");
+    if (input) input.value = strVal;
+    document.querySelectorAll("#roomsQuickPills .rooms-quick-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.rooms === strVal);
+    });
   }
 
   function updateDraftIndicators() {
@@ -266,7 +296,10 @@
               }
               <div class="card-badges-top">
                 <span class="gender-tag ${isGirls ? "girls" : "boys"}">${escapeHtml(genderLabel)}</span>
-                ${draftBadge}
+                <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+                  ${renderRoomsLeftBadge(h.rooms_left)}
+                  ${draftBadge}
+                </div>
               </div>
               <div class="price-overlay">${formatPrice(h.price_min_mmk)} ${escapeHtml(t("perMonth"))}</div>
             </div>
@@ -452,7 +485,10 @@
 
         <!-- 3. PRICE & ROOMS -->
         <div class="priority-card">
-          <div class="priority-label">💰 ${escapeHtml(t("detailPrice"))}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div class="priority-label">💰 ${escapeHtml(t("detailPrice"))}</div>
+            ${renderRoomsLeftBadge(h.rooms_left)}
+          </div>
           <div class="priority-value">${formatPrice(h.price_min_mmk)} ${escapeHtml(t("perMonth"))}</div>
           ${
             (h.room_types_and_prices || []).length
@@ -523,7 +559,7 @@
                 : `<div class="manage-thumb" style="display:grid;place-items:center;">🏠</div>`
             }
             <div class="manage-info">
-              <div class="manage-name">${escapeHtml(getDisplayName(h))}</div>
+              <div class="manage-name">${escapeHtml(getDisplayName(h))} ${renderRoomsLeftBadge(h.rooms_left)}</div>
               <div class="manage-sub">📞 ${h.phone ? escapeHtml(h.phone) : "-"} • ${formatPrice(h.price_min_mmk)} MMK</div>
             </div>
             <button class="btn-secondary" type="button" data-action="senior-edit" data-id="${escapeHtml(h.id)}">
@@ -569,6 +605,7 @@
 
     document.getElementById("formModalTitle").textContent = isEdit ? t("formEditTitle") : t("formAddTitle");
     document.getElementById("formHostelId").value = hostel ? hostel.id : "";
+    syncRoomsQuickUI(hostel && hostel.rooms_left !== null && hostel.rooms_left !== undefined ? hostel.rooms_left : "");
     document.getElementById("fPhone").value = hostel ? hostel.phone || "" : "";
     document.getElementById("fName").value = hostel ? hostel.name || "" : "";
     document.getElementById("fGender").value = hostel ? hostel.gender : "Girls";
@@ -700,10 +737,14 @@
       return;
     }
 
+    const rawRoomsLeft = document.getElementById("fRoomsLeft").value.trim();
+    const roomsLeft = rawRoomsLeft === "" ? null : Math.max(0, Math.min(999, parseInt(rawRoomsLeft, 10) || 0));
+
     const existing = id ? getMergedHostels().find((x) => x.id === id) : null;
     const payload = {
       ...(existing || {}),
       id: id || `draft-${Date.now()}`,
+      rooms_left: roomsLeft,
       phone: document.getElementById("fPhone").value.trim(),
       name,
       name_my: "",
@@ -1060,6 +1101,16 @@
 
     document.getElementById("hostelForm").addEventListener("submit", handleFormSubmit);
     document.getElementById("btnDeleteInForm").addEventListener("click", handleDeleteCurrent);
+
+    document.getElementById("roomsQuickPills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".rooms-quick-btn");
+      if (!btn) return;
+      syncRoomsQuickUI(btn.dataset.rooms);
+    });
+
+    document.getElementById("fRoomsLeft").addEventListener("input", (e) => {
+      syncRoomsQuickUI(e.target.value.trim());
+    });
 
     document.getElementById("btnExtractCoords").addEventListener("click", () => {
       resolveMapLink(document.getElementById("fMapLink").value);

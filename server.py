@@ -118,6 +118,7 @@ def row_to_dict(row: sqlite3.Row) -> dict:
         "gender": row["gender"],
         "price_display": row["price_display"] or "",
         "price_min_mmk": row["price_min_mmk"] or 0,
+        "rooms_left": row["rooms_left"] if "rooms_left" in row.keys() else None,
         "location": row["location"] or "",
         "phone": row["phone"] or "",
         "detail_url": row["detail_url"] or "",
@@ -162,6 +163,7 @@ def init_db() -> None:
                 gender TEXT NOT NULL,
                 price_display TEXT,
                 price_min_mmk INTEGER DEFAULT 0,
+                rooms_left INTEGER DEFAULT NULL,
                 location TEXT,
                 phone TEXT,
                 detail_url TEXT,
@@ -197,6 +199,8 @@ def init_db() -> None:
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(hostels)").fetchall()]
         if "name_my" not in cols:
             conn.execute("ALTER TABLE hostels ADD COLUMN name_my TEXT DEFAULT '';")
+        if "rooms_left" not in cols:
+            conn.execute("ALTER TABLE hostels ADD COLUMN rooms_left INTEGER DEFAULT NULL;")
         for en_name, my_name in MYANMAR_NAMES.items():
             conn.execute(
                 "UPDATE hostels SET name = ?, name_my = ? WHERE name = ?",
@@ -303,12 +307,22 @@ def sanitize_hostel_payload(item: dict) -> dict:
     if not isinstance(benefits, list):
         benefits = []
 
+    raw_rooms_left = item.get("rooms_left")
+    if raw_rooms_left is None or str(raw_rooms_left).strip() == "":
+        rooms_left = None
+    else:
+        try:
+            rooms_left = max(0, min(999, int(raw_rooms_left)))
+        except (TypeError, ValueError):
+            rooms_left = None
+
     return {
         "name": name,
         "name_my": name_my,
         "gender": gender,
         "price_display": price_display,
         "price_min_mmk": price_min,
+        "rooms_left": rooms_left,
         "location": str(item.get("location", "")).strip(),
         "phone": phone,
         "detail_url": str(item.get("detail_url", "")).strip(),
@@ -334,6 +348,8 @@ def summarize_diff(old: dict, new: dict) -> str:
         changed.append(f"Gender: {old['gender']} -> {new['gender']}")
     if old["price_min_mmk"] != new["price_min_mmk"]:
         changed.append(f"Price: {old['price_min_mmk']} -> {new['price_min_mmk']} MMK")
+    if old.get("rooms_left") != new.get("rooms_left"):
+        changed.append(f"Rooms left: {old.get('rooms_left')} -> {new.get('rooms_left')}")
     if old["location"] != new["location"]:
         changed.append(f"Location: {new['location']}")
     if old["phone"] != new["phone"]:
@@ -671,16 +687,16 @@ class HostelHandler(SimpleHTTPRequestHandler):
                 conn.execute(
                     """
                     INSERT INTO hostels (
-                        id, name, name_my, gender, price_display, price_min_mmk, location, phone,
+                        id, name, name_my, gender, price_display, price_min_mmk, rooms_left, location, phone,
                         detail_url, thumbnail_url, header_image_url,
                         services_json, rules_json, room_types_json, notes_json,
                         benefits_json, gallery_json, map_embed_url, lat, lng,
                         version, updated_at, updated_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                     """,
                     (
                         hid, clean["name"], clean["name_my"], clean["gender"], clean["price_display"],
-                        clean["price_min_mmk"], clean["location"], clean["phone"],
+                        clean["price_min_mmk"], clean["rooms_left"], clean["location"], clean["phone"],
                         clean["detail_url"], clean["thumbnail_url"], clean["header_image_url"],
                         json.dumps(clean["services"], ensure_ascii=False),
                         json.dumps(clean["rules"], ensure_ascii=False),
@@ -716,7 +732,7 @@ class HostelHandler(SimpleHTTPRequestHandler):
                     """
                     UPDATE hostels SET
                         name = ?, name_my = ?, gender = ?, price_display = ?, price_min_mmk = ?,
-                        location = ?, phone = ?, detail_url = ?, thumbnail_url = ?,
+                        rooms_left = ?, location = ?, phone = ?, detail_url = ?, thumbnail_url = ?,
                         header_image_url = ?, services_json = ?, rules_json = ?,
                         room_types_json = ?, notes_json = ?, benefits_json = ?,
                         gallery_json = ?, map_embed_url = ?, lat = ?, lng = ?,
@@ -725,7 +741,7 @@ class HostelHandler(SimpleHTTPRequestHandler):
                     """,
                     (
                         clean["name"], clean["name_my"], clean["gender"], clean["price_display"],
-                        clean["price_min_mmk"], clean["location"], clean["phone"],
+                        clean["price_min_mmk"], clean["rooms_left"], clean["location"], clean["phone"],
                         clean["detail_url"], clean["thumbnail_url"], clean["header_image_url"],
                         json.dumps(clean["services"], ensure_ascii=False),
                         json.dumps(clean["rules"], ensure_ascii=False),

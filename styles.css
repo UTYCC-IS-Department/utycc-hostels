@@ -504,6 +504,69 @@ button, input, select, textarea {
 
 .draft-tag.new { background: var(--emerald); }
 
+.rooms-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--emerald);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
+
+.rooms-tag.low {
+  background: #ea580c;
+}
+
+.rooms-tag.full {
+  background: #dc2626;
+}
+
+.rooms-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rooms-quick-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.rooms-quick-btn {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rooms-quick-btn.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.rooms-quick-btn.is-full.active {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.rooms-left-input {
+  width: 68px !important;
+  text-align: center;
+  font-weight: 700;
+}
+
 .price-overlay {
   position: absolute;
   bottom: 7px;
